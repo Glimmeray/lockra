@@ -50,6 +50,7 @@ export function SyncSetup() {
           size="lg"
           form={storage}
           onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
+          webdavOnly
         />
         <Input
           size="lg"

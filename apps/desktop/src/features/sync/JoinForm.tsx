@@ -149,6 +149,7 @@ export function JoinForm({
             form={storage}
             onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
             pickFolder={() => backend.pickSyncFolder()}
+            webdavOnly
           />
           <Input
             label={t("sync.join.syncKey")}

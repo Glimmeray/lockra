@@ -126,6 +126,7 @@ function CreateForm({ onCancel }: { onCancel: () => void }) {
         form={storage}
         onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
         pickFolder={() => backend.pickSyncFolder()}
+        webdavOnly
       />
       <div className="grid gap-3 sm:grid-cols-2">
         <Input

@@ -45,12 +45,15 @@ export function StorageFields({
   size = "md",
   failure,
   pickFolder,
+  webdavOnly = false,
 }: {
   form: StorageForm;
   onChange: (patch: Partial<StorageForm>) => void;
   size?: "md" | "lg";
   failure?: ErrorCode;
   pickFolder?: () => Promise<string | null>;
+  /** New vaults and joins in the personal build use WebDAV only. */
+  webdavOnly?: boolean;
 }) {
   const t = useT();
   const regionsId = useId();
@@ -88,15 +91,16 @@ export function StorageFields({
       setPicking(false);
     }
   };
-  // Storage of one's own first, as the sync page recommends; Lockra's relays last.
-  const kinds = [
-    { value: "webdav" as const, label: t("sync.storage.webdav") },
-    { value: "s3" as const, label: t("sync.storage.s3") },
-    ...(pickFolder !== undefined || form.kind === "folder"
-      ? [{ value: "folder" as const, label: t("sync.storage.folder") }]
-      : []),
-    { value: "relay" as const, label: t("sync.storage.relay") },
-  ];
+  const kinds = webdavOnly
+    ? [{ value: "webdav" as const, label: t("sync.storage.webdav") }]
+    : [
+        { value: "webdav" as const, label: t("sync.storage.webdav") },
+        { value: "s3" as const, label: t("sync.storage.s3") },
+        ...(pickFolder !== undefined || form.kind === "folder"
+          ? [{ value: "folder" as const, label: t("sync.storage.folder") }]
+          : []),
+        { value: "relay" as const, label: t("sync.storage.relay") },
+      ];
   const kindHint = {
     relay: t("sync.storage.relayHint"),
     s3: t("sync.storage.s3Hint"),

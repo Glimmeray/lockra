@@ -62,12 +62,9 @@ describe("sync on the phone", () => {
     const form = within(await screen.findByTestId("sync-create"));
     const submit = form.getByRole("button", { name: "开始同步" });
     expect(submit).toBeDisabled();
-    await user.click(form.getByRole("radio", { name: "S3 兼容" }));
-    await user.type(form.getByLabelText("服务地址"), "https://s3.eu-central-1.amazonaws.com");
-    await user.type(form.getByLabelText("区域"), "eu-central-1");
-    await user.type(form.getByLabelText("存储桶"), "my-lockra");
-    await user.type(form.getByLabelText("访问密钥 ID"), "AKIAEXAMPLE");
-    await user.type(form.getByLabelText("访问密钥"), "wrong secret");
+    await user.type(form.getByLabelText("WebDAV 地址"), "https://dav.example.com/lockra");
+    await user.type(form.getByLabelText("用户名"), "dav-user");
+    await user.type(form.getByLabelText("密码"), "wrong secret");
     expect(form.getByLabelText("这台设备的名称")).toHaveValue("Android 手机");
     await user.type(form.getByLabelText("主密码"), MOCK_PASSWORD);
     await user.click(submit);
@@ -75,8 +72,8 @@ describe("sync on the phone", () => {
       "存储服务拒绝访问，请检查访问密钥或密码",
     );
     expect(form.getByLabelText("主密码")).toHaveValue("");
-    await user.clear(form.getByLabelText("访问密钥"));
-    await user.type(form.getByLabelText("访问密钥"), MOCK_STORAGE_SECRET);
+    await user.clear(form.getByLabelText("密码"));
+    await user.type(form.getByLabelText("密码"), MOCK_STORAGE_SECRET);
     await user.type(form.getByLabelText("主密码"), MOCK_PASSWORD);
     await user.click(submit);
     // Back on the sync page with the space: no key on screen, the reminder instead.
@@ -84,7 +81,7 @@ describe("sync on the phone", () => {
     expect(screen.getByTestId("sync-key-reminder")).toHaveTextContent("恢复密钥还没有保存");
     expect(document.body.textContent).not.toContain(MOCK_SYNC_KEY);
     expect(backend.calls.find((c) => c.command === "sync_create")).toMatchObject({
-      storage: { kind: "s3", bucket: "my-lockra", prefix: "lockra" },
+      storage: { kind: "webdav", url: "https://dav.example.com/lockra", username: "dav-user", prefix: "lockra" },
       device_name: "Android 手机",
     });
     // Its page shows the key behind the master password, and saves it with that password.
@@ -106,7 +103,7 @@ describe("sync on the phone", () => {
     expect(screen.queryByTestId("sync-key")).not.toBeInTheDocument();
     expect(backend.calls.at(-1)).toEqual({ command: "secret_view_closed" });
     expect(screen.getByTestId("sync-storage")).toHaveTextContent(
-      "S3 兼容 · s3.eu-central-1.amazonaws.com / my-lockra / lockra",
+      "WebDAV · dav.example.com / lockra",
     );
     expect(screen.getAllByTestId("sync-device")).toHaveLength(1);
     expect(document.body.textContent).not.toContain(MOCK_STORAGE_SECRET);
@@ -228,12 +225,9 @@ describe("sync on the phone", () => {
     const form = within(await screen.findByTestId("sync-join"));
     await user.click(form.getByRole("radio", { name: "恢复密钥" }));
     const join = form.getByRole("button", { name: "加入" });
-    await user.click(form.getByRole("radio", { name: "S3 兼容" }));
-    await user.type(form.getByLabelText("服务地址"), "https://s3.example.com");
-    await user.type(form.getByLabelText("区域"), "auto");
-    await user.type(form.getByLabelText("存储桶"), "vault");
-    await user.type(form.getByLabelText("访问密钥 ID"), "AKID");
-    await user.type(form.getByLabelText("访问密钥"), MOCK_STORAGE_SECRET);
+    await user.type(form.getByLabelText("WebDAV 地址"), "https://dav.example.com/lockra");
+    await user.type(form.getByLabelText("用户名"), "dav-user");
+    await user.type(form.getByLabelText("密码"), MOCK_STORAGE_SECRET);
     await user.type(form.getByLabelText("恢复密钥"), "LKS1-not-a-key");
     await user.type(form.getByLabelText("这台设备的主密码"), "this phone's password");
     await user.click(join);
