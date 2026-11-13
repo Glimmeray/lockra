@@ -88,16 +88,6 @@ function useRowMenu() {
               },
             ]
           : []),
-        ...(item.totp_entry !== null
-          ? [
-              {
-                kind: "action" as const,
-                id: "copy-code",
-                label: t("passwords.menu.copyCode"),
-                icon: "key" as const,
-              },
-            ]
-          : []),
         ...(item.has_password
           ? [
               {
@@ -152,7 +142,6 @@ function useRowMenu() {
     if (id === "copy-username")
       copy({ type: itemAccount(item) === item.username ? "username" : "email" });
     else if (id === "copy-password") copy({ type: "password" });
-    else if (id === "copy-code") copy({ type: "totp" });
     else if (id === "reveal") shell.open({ type: "item_reveal", id: item.id });
     else if (id === "edit") shell.open({ type: "item_edit", id: item.id });
     else if (id === "favorite")
@@ -350,7 +339,6 @@ export function Passwords() {
                 data-testid="passwords-search"
               />
             )}
-            <GeneratorButton />
             <AddItemMenu />
           </>
         }
@@ -375,9 +363,6 @@ export function Passwords() {
             title={t("passwords.emptyTitle")}
             actions={
               <>
-                <Button variant="primary" icon="download" onClick={() => shell.navigate("import")}>
-                  {t("passwords.emptyImport")}
-                </Button>
                 <Button icon="plus" onClick={() => shell.open({ type: "item_new" })}>
                   {t("passwords.emptyAdd")}
                 </Button>
@@ -556,65 +541,14 @@ function PasswordsFacts({ count, groups }: { count: number; groups: number }) {
   return facts.join(" · ");
 }
 
-/** 「生成器」 beside the add menu: the generator page, a part of 密码 (Ctrl G and 「生成密码…」 go
- *  there too). */
-function GeneratorButton() {
-  const t = useT();
-  const shell = useShell();
-  const label = t("shell.nav.generator");
-  return (
-    <button
-      type="button"
-      title={`${label} · Ctrl G`}
-      onClick={() => shell.navigate("generator")}
-      data-testid="passwords-generator"
-      className="inline-flex h-13.5 items-center gap-2 rounded-pill bg-surface px-5 text-[14px] font-medium whitespace-nowrap text-fg hairline panel transition-colors hover:bg-inset">
-      <Icon name="dice" size={18} className="text-fg-muted" />
-      {label}
-    </button>
-  );
-}
 
-/** The page's main action (board 04-f): a new login, the generator page, an import. */
+/** Create a password without exposing transfer or generator actions. */
 export function AddItemMenu() {
   const t = useT();
   const shell = useShell();
-  const sections: MenuSection[] = [
-    {
-      items: [
-        { kind: "action", id: "new", label: `${t("passwords.add.new")} · Ctrl N`, icon: "plus" },
-        {
-          kind: "action",
-          id: "generate",
-          label: `${t("passwords.add.generate")} · Ctrl G`,
-          icon: "dice",
-        },
-      ],
-    },
-    {
-      items: [{ kind: "action", id: "import", label: t("passwords.add.import"), icon: "download" }],
-    },
-  ];
-  const onSelect = (id: string) => {
-    if (id === "new") shell.open({ type: "item_new" });
-    else if (id === "generate") shell.navigate("generator");
-    else shell.navigate("import");
-  };
   return (
-    <Menu
-      label={t("passwords.add.button")}
-      title={`${t("passwords.add.button")} · Ctrl N`}
-      align="end"
-      sections={sections}
-      onSelect={onSelect}
-      data-testid="add-item-menu"
-      triggerClassName="inline-flex h-13.5 items-center gap-2 rounded-pill bg-primary px-5 text-[14px] font-medium whitespace-nowrap text-primary-fg shadow-primary transition-opacity hover:opacity-90"
-      trigger={
-        <>
-          <Icon name="plus" size={18} />
-          {t("passwords.add.button")}
-        </>
-      }
-    />
+    <Button variant="primary" icon="plus" onClick={() => shell.open({ type: "item_new" })} data-testid="add-item-menu">
+      {t("passwords.add.button")}
+    </Button>
   );
 }

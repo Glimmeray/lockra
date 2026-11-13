@@ -1,7 +1,4 @@
-// Proving it is the user before a login of the 「填充前验证」 level shows or copies a secret, and
-// before the generator's history opens (board 12): the system check (Touch ID, Windows Hello) where
-// it unlocks this vault, or the master password. The dialog runs the command itself, so a wrong
-// password stays under its field and the dialog stays open.
+// Confirm protected password operations with the notebook's master password.
 import { errorText } from "@lockra/shared";
 import {
   Button,
@@ -10,10 +7,7 @@ import {
   type Proof,
   type Verify,
   type VerifyAction,
-  biometricFellThrough,
-  unlockBiometric,
   useT,
-  useUiState,
 } from "@lockra/ui";
 import {
   type ReactNode,
@@ -22,7 +16,6 @@ import {
   useCallback,
   useContext,
   useId,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -88,14 +81,10 @@ export function useVerify(): Verify {
 
 function VerifyDialog({ request }: { request: Request }) {
   const t = useT();
-  const { lock } = useUiState();
-  const biometric = unlockBiometric(lock);
   const formId = useId();
   const [password, setPassword] = useState("");
   const submit = useSubmit();
   const action = t(`item.verify.action.${request.action}`);
-  // After the system check failed or was cancelled, the master password is what is left.
-  const offerBiometric = biometric !== null && !biometricFellThrough(submit.error);
   const ask = async (proof: Proof) => {
     await submit.run(() => request.attempt(proof));
     setPassword("");
@@ -105,10 +94,6 @@ function VerifyDialog({ request }: { request: Request }) {
     if (password === "") return;
     await ask({ password });
   };
-  const reason = useMemo(
-    () => t("item.verify.reason", { action, name: request.name }),
-    [t, action, request.name],
-  );
   return (
     <Dialog
       open
@@ -137,31 +122,18 @@ function VerifyDialog({ request }: { request: Request }) {
         className="flex flex-col gap-3"
         data-testid="verify-dialog">
         <p>
-          {t(offerBiometric ? "item.verify.prompt" : "item.verify.promptPassword", {
+          {t("item.verify.promptPassword", {
             action,
             name: request.name,
           })}
         </p>
-        {offerBiometric && (
-          <Button
-            variant="outline"
-            icon="fingerprint"
-            className="self-start"
-            loading={submit.busy}
-            onClick={() => void ask({ reason })}
-            data-testid="verify-biometric">
-            {t(`sync.invite.verifyWith.${biometric}`)}
-          </Button>
-        )}
         <PasswordField
           label={t("sync.masterPassword")}
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
           error={
-            submit.error === undefined || biometricFellThrough(submit.error)
-              ? undefined
-              : errorText(t, submit.error)
+            submit.error === undefined ? undefined : errorText(t, submit.error)
           }
           data-autofocus
         />

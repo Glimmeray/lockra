@@ -9,7 +9,6 @@ import {
   Dialog,
   PasswordField,
   QrView,
-  unlockBiometric,
   useBackend,
   useClock,
   useSaveSyncKey,
@@ -80,8 +79,6 @@ function SyncKeyText({ value }: { value: string }) {
 export function RecoveryKeyDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { backend } = useBackend();
-  const { lock } = useUiState();
-  const biometric = unlockBiometric(lock);
   const formId = useId();
   const now = useClock();
   const [password, setPassword] = useState("");
@@ -135,18 +132,8 @@ export function RecoveryKeyDialog({ onClose }: { onClose: () => void }) {
         }>
         <form id={formId} onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-3">
           <p>
-            {t(biometric === null ? "sync.recoveryKey.prompt" : "sync.recoveryKey.promptBiometric")}
+            {t("sync.recoveryKey.prompt")}
           </p>
-          {biometric !== null && (
-            <Button
-              variant="outline"
-              icon="fingerprint"
-              className="self-start"
-              loading={submit.busy}
-              onClick={() => void ask()}>
-              {t(`sync.invite.verifyWith.${biometric}`)}
-            </Button>
-          )}
           <PasswordField
             label={t("sync.masterPassword")}
             value={password}
@@ -212,8 +199,7 @@ export function RecoveryKeyDialog({ onClose }: { onClose: () => void }) {
 export function InviteDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { backend } = useBackend();
-  const { platform, lock } = useUiState();
-  const biometric = unlockBiometric(lock);
+  const { platform } = useUiState();
   const formId = useId();
   const now = useClock();
   const [password, setPassword] = useState("");
@@ -264,17 +250,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
           </>
         }>
         <form id={formId} onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-3">
-          <p>{t(biometric === null ? "sync.invite.prompt" : "sync.invite.promptBiometric")}</p>
-          {biometric !== null && (
-            <Button
-              variant="outline"
-              icon="fingerprint"
-              className="self-start"
-              loading={submit.busy}
-              onClick={() => void ask()}>
-              {t(`sync.invite.verifyWith.${biometric}`)}
-            </Button>
-          )}
+          <p>{t("sync.invite.prompt")}</p>
           <PasswordField
             label={t("sync.masterPassword")}
             value={password}

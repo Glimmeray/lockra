@@ -24,7 +24,7 @@ import {
   useState,
 } from "react";
 import { BottomSheet } from "../components/BottomSheet";
-import { shown, useAutoFingerprint } from "./presence";
+import { shown } from "./presence";
 
 interface Request {
   action: VerifyAction;
@@ -98,42 +98,26 @@ function VerifySheet({ request }: { request: Request }) {
     await submit.run(() => request.attempt(proof));
     setPassword("");
   };
-  const reason = t("item.verify.reason", { action, name: request.name });
-  const fingerprint = useAutoFingerprint(() => ask({ reason }));
   const failure = shown(submit.error);
   const onSubmit = async (event: SubmitEvent) => {
     event.preventDefault();
-    // Without the password, the fingerprint (as the phone's other checks do).
     if (password !== "") await ask({ password });
-    else if (fingerprint !== null) await ask({ reason });
   };
   return (
     <BottomSheet title={t("item.verify.title")} onClose={request.cancel} data-testid="verify-sheet">
       <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4 px-2 pb-2">
         <p className="text-[14px] text-fg">
-          {t(fingerprint === null ? "item.verify.promptPassword" : "item.verify.prompt", {
+          {t("item.verify.promptPassword", {
             action,
             name: request.name,
           })}
         </p>
-        {fingerprint !== null && (
-          <Button
-            variant="outline"
-            size="lg"
-            icon="fingerprint"
-            loading={submit.busy}
-            onClick={() => void ask({ reason })}
-            data-testid="verify-fingerprint">
-            {t("mobile.verifyWith")}
-          </Button>
-        )}
         <PasswordField
           size="lg"
           label={t("unlock.password")}
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
-          help={fingerprint === null ? undefined : t("mobile.passwordOrFingerprint")}
           error={failure === undefined ? undefined : errorText(t, failure)}
         />
         <Button
@@ -141,7 +125,7 @@ function VerifySheet({ request }: { request: Request }) {
           size="lg"
           type="submit"
           loading={submit.busy}
-          disabled={password === "" && fingerprint === null}
+          disabled={password === ""}
           data-testid="verify-submit">
           {action}
         </Button>

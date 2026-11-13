@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — personal edition
+
+- 将 Windows 运行壳切换为 Electron，保留 Rust Core 和既有保险库格式。
+- 接入 Android Kotlin WebView、JNI Rust Core 与原生敏感剪贴板。
+- 精简为六字段密码管理、搜索、复制、主密码锁定及 WebDAV 同步。
+- 增加 Windows NSIS 安装包构建和 Android 双架构 APK 构建。
+
 ## [0.16.3](https://github.com/sunerpy/lockra/compare/v0.16.2...v0.16.3) (2026-10-22)
 
 

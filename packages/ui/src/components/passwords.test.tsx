@@ -77,7 +77,6 @@ describe("PasswordRow", () => {
     expect(screen.getByTestId("row-host")).toHaveTextContent("github.com");
     expect(screen.getByTestId("row-favorite-mark")).toBeInTheDocument();
     expect(screen.getByTestId("row-protected")).toHaveAccessibleName("填充前验证");
-    expect(row).toHaveTextContent("验证码");
     expect(row).toHaveTextContent("冲突");
     await user.click(row);
     expect(onSelect).toHaveBeenCalledTimes(1);

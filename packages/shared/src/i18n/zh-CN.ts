@@ -222,7 +222,7 @@ export const zhCN = {
     },
     sync: {
       rowOff: "设置同步",
-      settingsHint: "经你自己的存储或 Lockra 中继，与其他设备同步",
+      settingsHint: "通过 WebDAV 与其他设备同步",
       fromScan: "扫码",
       scan: "扫码加入",
       scanPrompt: "将相机对准另一台设备上的邀请码",
@@ -231,10 +231,9 @@ export const zhCN = {
         "同步空间换了存储？在已经换好的设备上打开「设置 › 同步 › 邀请其他设备」，扫描它显示的二维码，这部手机就改用同样的存储设置，不用手动填写。",
       scanHint:
         "在另一台设备的「设置 › 同步 › 邀请其他设备」中显示二维码，输入这部手机的主密码后扫描它。",
-      needsStorage:
-        "这个邀请不带存储设置：同步空间在那台电脑的网盘文件夹里。请填写这部手机访问同一个文件夹的存储，例如那个网盘的 WebDAV，然后再扫一次。",
+      needsStorage: "这个邀请未包含存储设置，请填写访问同一同步空间的 WebDAV 设置后重试。",
       newVault: "这部手机上还没有保险库，加入后会用这个主密码创建一个。",
-      welcomeBody: "已经在其他设备上用 Lockra 同步？扫描它的邀请码加入，这部手机会得到同样的账号。",
+      welcomeBody: "已在其他设备上同步？粘贴邀请码加入，或使用 WebDAV 设置和恢复密钥恢复密码记录。",
       renameTitle: "重命名这台设备",
     },
   },
@@ -282,7 +281,7 @@ export const zhCN = {
     badge: { code: "验证码", conflict: "冲突", readOnly: "只读" },
     emptyTitle: "还没有登录项",
     emptyBody:
-      "从浏览器或其他密码管理器导入，或者新建一个。密码和验证码在同一个保险库里，一个主密码、一份备份。",
+      "添加第一条密码记录，保存平台、账号、用户名、密码、邮箱和其他信息。",
     emptyImport: "导入",
     emptyAdd: "添加登录项",
     noMatch: "没有匹配「{query}」的登录项",
@@ -319,11 +318,12 @@ export const zhCN = {
       more: "更多操作",
       login: "登录信息",
       sites: "网站",
-      notes: "备注",
+      notes: "其他",
       fields: "自定义字段",
       organize: "整理",
       fill: "填充与保护",
       record: "记录",
+      account: "账号",
       username: "用户名",
       email: "邮箱",
       password: "密码",
@@ -364,8 +364,9 @@ export const zhCN = {
     editTitle: "编辑登录项",
     save: "保存",
     delete: "删除…",
-    title: "标题",
+    title: "平台",
     titlePlaceholder: "例如 GitHub",
+    account: "账号",
     username: "用户名",
     email: "邮箱",
     password: "密码",
@@ -416,7 +417,7 @@ export const zhCN = {
       readClipboard: "读取剪贴板",
       pickImage: "选择图片…",
     },
-    notes: { label: "备注", secret: "按秘密处理，只在显示时下发" },
+    notes: { label: "其他", secret: "按秘密处理，只在显示时下发" },
     fields: {
       label: "自定义字段",
       add: "添加字段",
@@ -461,6 +462,7 @@ export const zhCN = {
       url_invalid: "这不是一个网址",
     },
     copy: {
+      account: "复制账号",
       username: "复制用户名",
       email: "复制邮箱",
       password: "复制密码",
@@ -552,8 +554,7 @@ export const zhCN = {
   },
   welcome: {
     title: "欢迎使用 Lockra",
-    subtitle:
-      "本地加密的两步验证器。验证码只在你的设备上生成；同步默认关闭，开启后经你自己的存储或 Lockra 中继进行，端到端加密。",
+    subtitle: "本地加密的个人密码本。使用主密码解锁；可通过 WebDAV 端到端加密同步。",
     create: {
       title: "新建保险库",
       body: "设置主密码。主密码无法找回，请务必记住它。",
@@ -943,7 +944,7 @@ export const zhCN = {
       about: "关于",
     },
     general: {
-      lede: "界面语言、验证码的排列顺序与自动更新。",
+      lede: "界面语言、启动与自动更新。",
       locale: {
         label: "语言",
         system: "跟随系统",
@@ -957,8 +958,7 @@ export const zhCN = {
       autoUpdateHelp:
         "开启后，Lockra 在启动 10 秒后检查更新，运行期间每 4 小时再检查一次，有新版本就在后台下载；下载好后，点标题栏的「重启以更新」即可完成安装。关闭时，仅在点击「检查更新」时联网。",
       launchAtLogin: "登录时启动 Lockra",
-      launchAtLoginHelp:
-        "登录电脑后自动运行 Lockra，浏览器扩展和快捷搜索随时可用。开启「设置 › 浏览器」中的「关闭窗口后继续运行」时，Lockra 只在托盘中运行，不打开窗口。",
+      launchAtLoginHelp: "登录电脑后自动运行 Lockra，并打开窗口。",
       launchAtLoginHelpPlain: "登录电脑后自动运行 Lockra，并打开窗口。",
       launchAtLoginFailed: "无法写入系统的登录启动项。",
       quickAccess: {
@@ -1216,15 +1216,14 @@ export const zhCN = {
     },
   },
   sync: {
-    lede: "端到端加密地同步多台设备：在你自己的存储上，或经 Lockra 中继。存储和中继里都只有密文。",
+    lede: "通过 WebDAV 端到端加密地同步多台设备，服务器只保存密文。",
     off: {
       createTitle: "在这台设备上开始同步",
       createBody:
-        "推荐把同步空间建在你自己的存储上（WebDAV 文件夹、S3 兼容存储桶，或电脑上由网盘同步的文件夹），或建在自建的 Lockra 中继上，这样同步不依赖别人的服务器。建好后请保存恢复密钥：所有设备都丢失时，要用它恢复同步空间。",
+        "在你的 WebDAV 文件夹中创建同步空间。建好后请保存恢复密钥：所有设备都丢失时，要用它恢复同步空间。",
       createSubmit: "开始同步",
       joinTitle: "加入已有的同步",
-      joinBody:
-        "扫描另一台设备的二维码，或粘贴它的配对链接或邀请码；没有其他设备时，用存储设置和恢复密钥恢复。",
+      joinBody: "粘贴另一台设备的配对链接或邀请码；没有其他设备时，用 WebDAV 设置和恢复密钥恢复。",
     },
     storage: {
       kind: "存储类型",
@@ -1327,9 +1326,8 @@ export const zhCN = {
       fromInvite: "配对链接",
       fromKey: "恢复密钥",
       invite: "配对链接或邀请码",
-      inviteHint: "在另一台设备的「设置 › 同步 › 邀请其他设备」中获取。",
-      needsStorage:
-        "这个邀请不带存储设置：同步空间在那台电脑的网盘文件夹里。请选择这台电脑访问它的方式：同一个网盘的文件夹，或者那个网盘的 WebDAV。",
+      inviteHint: "粘贴已有邀请码；也可以使用 WebDAV 设置和恢复密钥加入。",
+      needsStorage: "这个邀请未包含存储设置，请填写访问同一同步空间的 WebDAV 设置。",
       syncKey: "恢复密钥",
       submit: "加入",
       newVault: "这台电脑上还没有保险库，加入后会用这个主密码创建一个。",

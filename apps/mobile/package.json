@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "android:debug": "node scripts/build-android.mjs debug",
+    "android:release": "node scripts/build-android.mjs release",
+    "android:build": "node scripts/build-android.mjs debug",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --type-aware src && tsc --noEmit",

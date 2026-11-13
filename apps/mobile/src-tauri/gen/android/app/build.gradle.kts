@@ -1,79 +1,75 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("rust")
 }
 
-val tauriProperties = Properties().apply {
-    val propFile = file("tauri.properties")
-    if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
-    }
-}
+val repository = rootProject.file("../../../../..")
+val windows = System.getProperty("os.name").startsWith("Windows")
+val abis = providers.gradleProperty("lockraAbis").orElse("arm64-v8a,x86_64").get().split(',')
+val nativeOutput = layout.buildDirectory.dir("generated/jniLibs")
+val webOutput = layout.buildDirectory.dir("generated/webAssets")
+val releaseVersion = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(repository.resolve("package.json").readText())!!.groupValues[1]
+val versionParts = releaseVersion.split('.').map(String::toInt)
 
 android {
-    compileSdk = 36
     namespace = "dev.lockra.mobile"
+    compileSdk = 36
+    ndkVersion = "28.2.13676358"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "dev.lockra.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
+        versionName = releaseVersion
+        ndk { abiFilters += abis }
     }
     buildTypes {
-        getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
-            isDebuggable = true
-            isJniDebuggable = true
-            isMinifyEnabled = false
-            packaging {                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
-        }
         getByName("release") {
             isMinifyEnabled = true
-            proguardFiles(
-                *fileTree(".") { include("**/*.pro") }
-                    .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
-                    .toList().toTypedArray()
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-    kotlinOptions {
-        jvmTarget = "1.8"
+    kotlinOptions { jvmTarget = "1.8" }
+    buildFeatures { buildConfig = true }
+    sourceSets.getByName("main") {
+        java.setSrcDirs(listOf("src/main/kotlin"))
+        assets.srcDir(webOutput)
+        jniLibs.srcDir(nativeOutput)
     }
-    buildFeatures {
-        buildConfig = true
-    }
+}
+kotlin.sourceSets.getByName("main").kotlin.setSrcDirs(listOf("src/main/kotlin"))
+
+val buildWeb by tasks.registering(Exec::class) {
+    workingDir(repository)
+    commandLine(if (windows) listOf("cmd", "/c", "corepack", "pnpm", "--filter", "@lockra/mobile", "build") else listOf("corepack", "pnpm", "--filter", "@lockra/mobile", "build"))
+}
+val copyWeb by tasks.registering(Sync::class) {
+    dependsOn(buildWeb)
+    from(repository.resolve("apps/mobile/dist"))
+    into(webOutput)
 }
 
-rust {
-    rootDirRel = "../../../"
+for (profile in listOf("debug", "release")) {
+    val capitalized = profile.replaceFirstChar { it.uppercase() }
+    val buildNative = tasks.register<Exec>("buildNative$capitalized") {
+        workingDir(repository)
+        val sdk = android.sdkDirectory
+        environment("ANDROID_HOME", sdk.absolutePath)
+        environment("ANDROID_NDK_HOME", sdk.resolve("ndk/${android.ndkVersion}").absolutePath)
+        val args = mutableListOf("cargo", "ndk", "--platform", "26")
+        abis.forEach { args.addAll(listOf("-t", it)) }
+        args.addAll(listOf("-o", nativeOutput.get().asFile.absolutePath, "build", "--manifest-path", repository.resolve("apps/mobile/native-core/Cargo.toml").absolutePath))
+        if (profile == "release") args.add("--release")
+        commandLine(args)
+    }
+    tasks.matching { it.name == "merge${capitalized}JniLibFolders" }.configureEach { dependsOn(buildNative) }
 }
+
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(copyWeb) }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
-    // The import's scanner (ScannerActivity.kt): the camera, and the QR decoder without Play
-    // services.
-    implementation("androidx.camera:camera-camera2:1.5.3")
-    implementation("androidx.camera:camera-lifecycle:1.5.3")
-    implementation("androidx.camera:camera-view:1.5.3")
-    implementation("com.google.zxing:core:3.5.4")
-    // The fingerprint (BiometricPlugin.kt): BiometricPrompt with strong biometrics only.
-    implementation("androidx.biometric:biometric:1.1.0")
-    testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.1.4")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }
-
-apply(from = "tauri.build.gradle.kts")

@@ -21,7 +21,7 @@ describe("the tray's 「设置…」 and 「检查更新…」", () => {
     await user.keyboard("{Escape}");
     // A dialog with the user's own typing in it stays as it is.
     await user.keyboard("{Control>}n{/Control}");
-    const adding = await screen.findByRole("dialog", { name: "手动添加账号" });
+    const adding = await screen.findByTestId("item-form");
     act(() => backend.emitNotice({ type: "open_settings" }));
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     expect(adding).toBeInTheDocument();
@@ -31,10 +31,10 @@ describe("the tray's 「设置…」 and 「检查更新…」", () => {
     const { user, backend } = renderTray();
     await ready();
     await user.keyboard("{Control>}n{/Control}");
-    await screen.findByRole("dialog", { name: "手动添加账号" });
+    await screen.findByTestId("item-form");
     act(() => backend.emitNotice({ type: "open_updates" }));
     expect(await screen.findByRole("dialog", { name: "软件更新" })).toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "手动添加账号" })).toBeInTheDocument();
+    expect(screen.getByTestId("item-form")).toBeInTheDocument();
     act(() => backend.emitNotice({ type: "open_settings" }));
     expect(screen.queryByTestId("toast-viewport")).toBeNull();
   });

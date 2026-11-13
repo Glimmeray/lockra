@@ -8,8 +8,7 @@ import {
   type ItemView,
   type PastView,
   REVEAL_SECONDS,
-  type Tri,
-  entryLabel,
+  isAccountField,
   itemAccount,
   itemName,
 } from "@lockra/shared";
@@ -29,16 +28,12 @@ import {
   type MenuSection,
   UrlRow,
   useClock,
-  useCodes,
   useLocale,
   useT,
-  useUiState,
 } from "@lockra/ui";
 import { useEffect, useState } from "react";
-import { motionReduced } from "../../app/appearance";
 import { useDispatch } from "../../app/dispatch";
 import { useShell } from "../../app/shell-state";
-import { CodePicker, LinkedCode } from "./CodePicker";
 import { useItemActions } from "./actions";
 import { useSecretView } from "./secret-view";
 
@@ -71,13 +66,12 @@ interface Shown {
 function DetailCard({ item }: { item: ItemView }) {
   const t = useT();
   const locale = useLocale();
-  const state = useUiState();
   const shell = useShell();
   const dispatch = useDispatch();
   const actions = useItemActions();
-  const codes = useCodes();
   const now = useClock();
   const [shown, setShown] = useState<Shown | null>(null);
+  const accountField = item.fields.find((field) => isAccountField(field.label));
   const left =
     shown === null
       ? REVEAL_SECONDS
@@ -107,23 +101,7 @@ function DetailCard({ item }: { item: ItemView }) {
     }));
   };
   const name = itemName(item);
-  const linked =
-    item.totp_entry === null ? undefined : state.entries.find((e) => e.id === item.totp_entry);
-  // The code picker of the login's form, here without the form: a pick links at once. The shell
-  // holds it, so an extension that asks to link a code to this login opens it too (Shell.tsx).
-  const pickingCode = shell.codePicker === item.id && !item.read_only;
-  const setPickingCode = (open: boolean) => shell.setCodePicker(open ? item.id : null);
-  const linkCode = (entry: string | null) =>
-    void dispatch({ command: "item_update", id: item.id, patch: { totp_entry: entry } });
-  const code = linked === undefined ? undefined : codes.get(linked.id);
   const day = (ms: number) => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(ms);
-  const tri = (own: Tri, policy: boolean) =>
-    own === "default"
-      ? t("item.autofill.defaultIs", {
-          value: t(policy ? "item.autofill.on" : "item.autofill.off"),
-        })
-      : t(`item.autofill.${own}`);
-  const policy = state.browser.policy;
   const conflict = item.conflicts[0];
   const other =
     conflict === undefined
@@ -315,6 +293,21 @@ function DetailCard({ item }: { item: ItemView }) {
         )}
         <div className="mt-4">
           <DetailSection title={t("passwords.detail.login")}>
+            {accountField?.value && (
+              <FieldRow
+                label={t("passwords.detail.account")}
+                actions={
+                  <IconButton
+                    icon="copy"
+                    label={t("item.copy.account")}
+                    size={24}
+                    onClick={() => void actions.copy(item, { type: "field", id: accountField.id })}
+                    data-testid="detail-copy-account"
+                  />
+                }>
+                {accountField.value}
+              </FieldRow>
+            )}
             {item.username !== "" && (
               <FieldRow
                 label={t("passwords.detail.username")}
@@ -369,72 +362,6 @@ function DetailCard({ item }: { item: ItemView }) {
                 }>
                 {DOTS}
               </FieldRow>
-            )}
-            {linked !== undefined ? (
-              <FieldRow
-                label={t("passwords.detail.code", {
-                  name: entryLabel(linked.issuer, linked.account),
-                })}
-                actions={
-                  <>
-                    <IconButton
-                      icon="copy"
-                      label={t("item.copy.code")}
-                      size={24}
-                      onClick={() => void actions.copy(item, { type: "totp" })}
-                      data-testid="detail-copy-code"
-                    />
-                    {!item.read_only && (
-                      <>
-                        <IconButton
-                          icon="link"
-                          label={t("passwords.detail.codeChange")}
-                          size={24}
-                          onClick={() => setPickingCode(true)}
-                          data-testid="detail-code-change"
-                        />
-                        <IconButton
-                          icon="x"
-                          label={t("passwords.detail.codeUnlink")}
-                          size={24}
-                          onClick={() => linkCode(null)}
-                          data-testid="detail-code-unlink"
-                        />
-                      </>
-                    )}
-                  </>
-                }
-                data-testid="detail-code">
-                <LinkedCode code={code} now={now} still={motionReduced(state.settings)} />
-              </FieldRow>
-            ) : (
-              !item.read_only && (
-                <FieldRow
-                  label={t("item.code.label")}
-                  actions={
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon="key"
-                      onClick={() => setPickingCode(true)}
-                      data-testid="detail-code-link">
-                      {t("item.code.link")}
-                    </Button>
-                  }
-                  data-testid="detail-no-code">
-                  <span className="text-[12px] text-fg-subtle">{t("passwords.detail.noCode")}</span>
-                </FieldRow>
-              )
-            )}
-            {pickingCode && (
-              <CodePicker
-                entries={state.entries}
-                onPick={(id) => {
-                  setPickingCode(false);
-                  linkCode(id);
-                }}
-                onClose={() => setPickingCode(false)}
-              />
             )}
           </DetailSection>
           {item.urls.length > 0 && (
@@ -528,20 +455,6 @@ function DetailCard({ item }: { item: ItemView }) {
                 </span>
               </KeyValueRow>
             )}
-          </DetailSection>
-          <DetailSection title={t("passwords.detail.fill")}>
-            <KeyValueRow label={t("passwords.detail.protection")}>
-              {t(`item.protection.${item.protection}`)}
-            </KeyValueRow>
-            <KeyValueRow label={t("item.autofill.on_page_load")}>
-              {tri(item.autofill.on_page_load, policy.on_page_load)}
-            </KeyValueRow>
-            <KeyValueRow label={t("item.autofill.auto_submit")}>
-              {tri(item.autofill.auto_submit, policy.auto_submit)}
-            </KeyValueRow>
-            <KeyValueRow label={t("item.autofill.fill_otp")}>
-              {tri(item.autofill.fill_otp, policy.fill_otp)}
-            </KeyValueRow>
           </DetailSection>
           <DetailSection title={t("passwords.detail.record")}>
             <KeyValueRow label={t("passwords.detail.history")}>

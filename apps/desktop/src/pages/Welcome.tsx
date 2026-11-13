@@ -1,6 +1,5 @@
-// No vault yet: create one with a master password, restore a backup (its password becomes the
-// master password), or join a sync space (its master password becomes this vault's).
-import { errorText, formatDateTime, passwordLongEnough } from "@lockra/shared";
+// Create a password notebook or connect an existing WebDAV sync space.
+import { errorText, passwordLongEnough } from "@lockra/shared";
 import {
   Button,
   CardGrid,
@@ -9,10 +8,9 @@ import {
   PasswordField,
   useBackend,
   useI18n,
-  useUiState,
 } from "@lockra/ui";
 import { type SubmitEvent, useState } from "react";
-import { useGuarded, useSubmit } from "../app/dispatch";
+import { useSubmit } from "../app/dispatch";
 import { JoinForm } from "../features/sync/JoinForm";
 
 export function Welcome() {
@@ -30,7 +28,6 @@ export function Welcome() {
       </header>
       <CardGrid min={320}>
         <CreateVault />
-        <RestoreVault />
       </CardGrid>
       <JoinSync />
     </div>
@@ -108,73 +105,4 @@ function CreateVault() {
   );
 }
 
-function RestoreVault() {
-  const { t, locale } = useI18n();
-  const { backend } = useBackend();
-  const { restore } = useUiState();
-  const guarded = useGuarded();
-  const [password, setPassword] = useState("");
-  const submit = useSubmit();
-  const onSubmit = async (event: SubmitEvent) => {
-    event.preventDefault();
-    if (password === "") return;
-    await submit.run(() =>
-      backend.dispatch({ command: "restore_commit", password, mode: "replace" }),
-    );
-    setPassword("");
-  };
-  return (
-    <Panel eyebrow={t("welcome.restore.title")} data-testid="welcome-restore">
-      <div className="flex flex-col gap-3">
-        <p className="text-[13px] text-fg-muted">{t("welcome.restore.body")}</p>
-        {restore === null ? (
-          <Button
-            icon="folder"
-            className="self-start"
-            onClick={() => void guarded(() => backend.pickRestoreFile())}>
-            {t("welcome.restore.pick")}
-          </Button>
-        ) : (
-          <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-3">
-            <p
-              className="mono truncate text-[12px] text-fg"
-              title={restore.file_name}
-              data-testid="restore-file">
-              {t("welcome.restore.file", {
-                name: restore.file_name,
-                date: formatDateTime(locale, restore.created_at_ms, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                }),
-              })}
-            </p>
-            <PasswordField
-              label={t("welcome.restore.password")}
-              value={password}
-              onChange={setPassword}
-              autoFocus
-              autoComplete="off"
-              error={submit.error === undefined ? undefined : errorText(t, submit.error)}
-            />
-            <div className="flex items-center gap-2">
-              <Button
-                variant="primary"
-                type="submit"
-                loading={submit.busy}
-                disabled={password === ""}>
-                {t("welcome.restore.submit")}
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  void backend.dispatch({ command: "restore_cancel" }).catch(() => undefined)
-                }>
-                {t("common.cancel")}
-              </Button>
-            </div>
-          </form>
-        )}
-      </div>
-    </Panel>
-  );
-}
+

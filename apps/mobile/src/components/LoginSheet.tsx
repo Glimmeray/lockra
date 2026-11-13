@@ -3,7 +3,7 @@
 // while the sheet is up (a 「填充前验证」 login's proof comes in a sheet over it) and closes it; a
 // page opens once the sheet's own history entry is gone, so the back gesture then closes the page.
 import { type CopyPart, type ItemView, itemAccount, itemName } from "@lockra/shared";
-import { useCodes, useT } from "@lockra/ui";
+import { useT } from "@lockra/ui";
 import { useNav } from "../app/nav";
 import { useItemActions } from "../app/verify";
 import { ActionRow } from "./ActionRow";
@@ -31,9 +31,7 @@ export function LoginSheet({
   const t = useT();
   const nav = useNav();
   const actions = useItemActions();
-  const codes = useCodes();
   const account = itemAccount(item);
-  const code = item.totp_entry === null ? undefined : codes.get(item.totp_entry);
   const copy = async (part: CopyPart) => {
     if (await actions.copy(item, part)) onCopied?.(part);
     onClose();
@@ -57,15 +55,6 @@ export function LoginSheet({
             label={t("passwords.menu.copyPassword")}
             onClick={() => void copy({ type: "password" })}
             testId="sheet-copy-password"
-          />
-        )}
-        {item.totp_entry !== null && (
-          <ActionRow
-            icon="key"
-            label={t("passwords.menu.copyCode")}
-            hint={code?.code}
-            onClick={() => void copy({ type: "totp" })}
-            testId="sheet-copy-code"
           />
         )}
         {item.has_password && (

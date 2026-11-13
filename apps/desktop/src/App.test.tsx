@@ -26,7 +26,7 @@ describe("App", () => {
 
   it("turns core notices into toasts", async () => {
     const { backend } = renderApp();
-    await screen.findByTestId("page-codes");
+    await screen.findByTestId("page-passwords");
     // The page appears in the render that switches to Chinese; the notice listener follows the
     // translator in the effects after it. Let them run, or the toast can still be in English.
     await act(async () => {});

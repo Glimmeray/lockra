@@ -676,11 +676,10 @@ jobs:
       - name: Clippy for Android (make android-clippy)
         run: make android-clippy
 
-      # Unsigned: the signing step below holds the key, so it never sits in the step that runs the
-      # dependencies' build code. The lockfile's Tauri CLI, as the desktop release uses it.
+      # Unsigned: only the following signing step receives the key.
       - name: Build the unsigned release APK and AAB (arm64)
         working-directory: apps/mobile
-        run: pnpm tauri android build --ci --target aarch64 --apk --aab
+        run: pnpm run android:release -- -PlockraAbis=arm64-v8a
 
       # A key made here (PKCS12: one password for the store and the key); its certificate's
       # SHA-256 is what the package checks expect.
@@ -699,8 +698,8 @@ jobs:
           [ -n "$digest" ] || { echo "::error::no certificate digest for the CI key"; exit 1; }
           echo "CI_ANDROID_CERT_SHA256=$digest" >>"$GITHUB_ENV"
           out=apps/mobile/src-tauri/gen/android/app/build/outputs
-          .github/scripts/sign-android-package.sh "$out/apk/universal/release/app-universal-release-unsigned.apk" \
-            "$out/bundle/universalRelease/app-universal-release.aab" android-bundle "$(jq -r .version package.json)"
+          .github/scripts/sign-android-package.sh "$out/apk/release/app-release-unsigned.apk" \
+            "$out/bundle/release/app-release.aab" android-bundle "$(jq -r .version package.json)"
 
       - name: Check the packages
         run: |

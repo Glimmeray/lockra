@@ -78,7 +78,7 @@ describe("a login's form", () => {
     const form = loginFormOf(github());
     expect(form.password).toEqual({ kind: "keep" });
     expect(form.notes).toBeUndefined();
-    expect(form.fields.map((f) => f.value)).toEqual([undefined, "Pro"]);
+    expect(form.fields.map((f) => f.value)).toEqual(["", undefined, "Pro"]);
     form.title = " GitHub 公司 ";
     const patch = loginPatch(form);
     expect(patch.title).toBe("GitHub 公司");

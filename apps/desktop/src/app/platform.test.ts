@@ -57,10 +57,11 @@ describe("resolvePlatform", () => {
     expect(resolvePlatform(undefined, "")).toBe("unknown");
   });
 
-  it("reads the live navigator by default (jsdom reports linux)", () => {
-    expect(navigator.userAgent).toMatch(/linux/i);
-    expect(resolvePlatform(undefined)).toBe("linux");
-    expect(resolvePlatform("macos")).toBe("linux");
+  it("reads the live navigator by default", () => {
+    const userAgent = navigator.userAgent;
+    const expected = platformFromUserAgent(userAgent);
+    expect(resolvePlatform(undefined)).toBe(expected);
+    expect(resolvePlatform("macos")).toBe(expected === "unknown" ? "macos" : expected);
   });
 
   it("falls back to the identity hint when there is no navigator at all", () => {

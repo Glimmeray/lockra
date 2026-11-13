@@ -1,4 +1,4 @@
-import { CODES_VIEWS, themeName } from "@lockra/shared";
+import { themeName } from "@lockra/shared";
 import {
   ACCENT_IDS,
   FONT_SIZE_MAX,
@@ -97,17 +97,6 @@ export function Appearance() {
               update({ follow_system_theme: follow, theme: follow ? settings.theme : resolved })
             }
             ariaLabel={t("theme.followSystem")}
-          />
-        </StatusRow>
-        <StatusRow
-          label={t("codes.view.label")}
-          help={t("settings.appearance.codesViewHint")}
-          data-testid="settings-codes-view">
-          <Segmented
-            label={t("codes.view.label")}
-            value={settings.codes_view}
-            onChange={(codes_view) => update({ codes_view })}
-            options={CODES_VIEWS.map((value) => ({ value, label: t(`codes.view.${value}`) }))}
           />
         </StatusRow>
         <StatusRow

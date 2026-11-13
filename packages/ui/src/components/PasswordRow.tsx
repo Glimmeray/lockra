@@ -104,12 +104,6 @@ export function PasswordRow({
               data-testid="row-protected"
             />
           )}
-          {item.totp_entry !== null && (
-            <Badge tone="accent" className="shrink-0">
-              <Icon name="key" size={11} />
-              {t("passwords.badge.code")}
-            </Badge>
-          )}
           {item.conflicts.length > 0 && (
             <Badge tone="warn" className="shrink-0">
               <Icon name="alert" size={11} />

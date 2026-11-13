@@ -1,0 +1,23 @@
+appId: dev.lockra.desktop
+productName: Lockra
+asar: true
+npmRebuild: false
+directories:
+  output: ../../releases/windows
+files:
+  - dist/**
+  - electron-dist/**
+  - package.json
+extraResources:
+  - from: ../../target/release/lockra-host.exe
+    to: lockra-host.exe
+win:
+  target: nsis
+  icon: src-tauri/icons/icon.ico
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+artifactName: Lockra-${version}-Windows-${arch}-Setup.${ext}

@@ -4,18 +4,10 @@ import { type ItemView, errorText, itemName } from "@lockra/shared";
 import {
   Button,
   Card,
-  CountdownRing,
   Dialog,
-  OtpCode,
-  WARNING_SECONDS,
-  motionReduced,
-  remaining,
   useBackend,
-  useClock,
-  useCodes,
   useSubmit,
   useT,
-  useUiState,
 } from "@lockra/ui";
 import type { ReactNode } from "react";
 
@@ -44,45 +36,6 @@ export function LoginSection({
   );
 }
 
-/** The current code of account `entryId` and its ring, from the code frames (the codes screen's). */
-export function LoginCode({
-  entryId,
-  size = 22,
-  ring = 26,
-}: {
-  entryId: string;
-  size?: number;
-  ring?: number;
-}) {
-  const codes = useCodes();
-  const now = useClock();
-  const { settings } = useUiState();
-  const code = codes.get(entryId);
-  if (code === undefined) return <span className="mono text-fg-subtle">— — —</span>;
-  const totp = code.valid_from_ms !== null && code.valid_until_ms !== null;
-  const expired = totp && code.valid_until_ms !== null && now >= code.valid_until_ms;
-  const current = expired && code.next_code !== null ? code.next_code : code.code;
-  const left =
-    totp && !expired
-      ? remaining(code.valid_from_ms ?? 0, code.valid_until_ms ?? 0, now)
-      : undefined;
-  const warning = left !== undefined && left.seconds <= WARNING_SECONDS;
-  return (
-    <span className="inline-flex items-center gap-2" data-testid="login-code">
-      <OtpCode code={current} size={size} weight="semibold" tone={warning ? "warning" : "normal"} />
-      {totp && !expired && code.valid_from_ms !== null && code.valid_until_ms !== null && (
-        <CountdownRing
-          validFromMs={code.valid_from_ms}
-          validUntilMs={code.valid_until_ms}
-          nowMs={now}
-          size={ring}
-          stroke={3}
-          still={motionReduced(settings)}
-        />
-      )}
-    </span>
-  );
-}
 
 export function DeleteLoginDialog({
   item,

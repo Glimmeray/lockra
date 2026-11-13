@@ -19,7 +19,7 @@ import {
 } from "@lockra/ui";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { useNav } from "../app/nav";
-import { shown, useAutoFingerprint } from "../app/presence";
+import { shown } from "../app/presence";
 import { useSecretAnswer, useSecretPage } from "../app/secret-page";
 import { useItemActions } from "../app/verify";
 import { Page } from "../components/Page";
@@ -168,14 +168,11 @@ function Prove({
   const t = useT();
   const [password, setPassword] = useState("");
   const action = t("item.verify.action.show");
-  const reason = t("item.verify.reason", { action, name });
-  const fingerprint = useAutoFingerprint(() => onProof({ reason }));
   const onSubmit = async (event: SubmitEvent) => {
     event.preventDefault();
     const typed = password;
     setPassword("");
     if (typed !== "") await onProof({ password: typed });
-    else if (fingerprint !== null) await onProof({ reason });
   };
   return (
     <form
@@ -183,28 +180,17 @@ function Prove({
       className="flex flex-col gap-4"
       data-testid="login-prove">
       <p className="text-[14px] text-fg">
-        {t(fingerprint === null ? "item.verify.promptPassword" : "item.verify.prompt", {
+        {t("item.verify.promptPassword", {
           action,
           name,
         })}
       </p>
-      {fingerprint !== null && (
-        <Button
-          variant="outline"
-          size="lg"
-          icon="fingerprint"
-          loading={busy}
-          onClick={() => void onProof({ reason })}>
-          {t("mobile.verifyWith")}
-        </Button>
-      )}
       <PasswordField
         size="lg"
         label={t("unlock.password")}
         value={password}
         onChange={setPassword}
         autoComplete="current-password"
-        help={fingerprint === null ? undefined : t("mobile.passwordOrFingerprint")}
         error={error === undefined ? undefined : errorText(t, error)}
       />
       <Button
@@ -212,7 +198,7 @@ function Prove({
         size="lg"
         type="submit"
         loading={busy}
-        disabled={password === "" && fingerprint === null}
+        disabled={password === ""}
         data-testid="login-prove-submit">
         {action}
       </Button>

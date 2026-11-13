@@ -1,24 +1,16 @@
-// A login's form (boards 06, 07): new or edited, in one dialog whose title and buttons stay while
-// the body scrolls. The secrets of a login being edited never come to the form by themselves: the
-// password and the hidden fields stay unless something is typed, and the notes come only when the
-// user asks to edit them (`item_reveal`, after the proof a 「填充前验证」 login asks for). A password
-// made by the generator is saved as the generator's (`{"type": "generated"}`), so it does not go
-// back from the webview.
+// Personal password form. Existing secrets and compatibility fields remain unchanged unless edited.
 import {
-  type EntryView,
   type ItemView,
   type LoginFieldDraft,
   type LoginForm,
-  MATCHINGS,
-  type Matching,
   blankField,
   blankLoginForm,
   blankUrl,
   errorText,
+  isAccountField,
   itemGroups,
   itemTags,
   loginDraft,
-  loginFormHost,
   loginFormOf,
   loginPatch,
   loginProblems,
@@ -33,19 +25,14 @@ import {
   GroupCombobox,
   IconButton,
   Input,
-  Menu,
   PasswordField,
-  ProtectionChoice,
   Segmented,
   TagsInput,
   Textarea,
   Toggle,
   useBackend,
-  useClock,
-  useCodes,
   useItems,
   useT,
-  useUiState,
 } from "@lockra/ui";
 import {
   type ReactNode,
@@ -56,15 +43,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { motionReduced } from "../../app/appearance";
 import { useSubmit } from "../../app/dispatch";
-import { CodePicker, LinkedCode } from "./CodePicker";
-import { GeneratorDialog } from "./GeneratorDialog";
 import { useItemActions } from "./actions";
 import { useSecretView } from "./secret-view";
-
-const AUTOFILL_PREFS = ["on_page_load", "auto_submit", "fill_otp"] as const;
-const TRIS = ["default", "on", "off"] as const;
 
 export interface ItemFormDialogProps {
   /** The login being edited; none for a new one. */
@@ -87,7 +68,6 @@ export function ItemFormDialog({
 }: ItemFormDialogProps) {
   const t = useT();
   const { backend } = useBackend();
-  const state = useUiState();
   const items = useItems();
   const actions = useItemActions();
   const formId = useId();
@@ -98,14 +78,22 @@ export function ItemFormDialog({
   );
   const [tried, setTried] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [generating, setGenerating] = useState(false);
   const [notesShown, setNotesShown] = useState(false);
   const groups = useMemo(() => itemGroups(items ?? []), [items]);
   const tagSuggestions = useMemo(() => itemTags(items ?? []).map((c) => c.tag), [items]);
   const set = (change: Partial<LoginForm>) => setForm((f) => ({ ...f, ...change }));
+  const accountField = form.fields.find((field) => isAccountField(field.label));
+  const account = accountField?.value ?? "";
+  const setAccount = (value: string) => {
+    if (accountField === undefined) return;
+    set({
+      fields: form.fields.map((field) =>
+        field.key === accountField.key ? { ...field, value, hidden: false } : field,
+      ),
+    });
+  };
   const found = loginProblems(form);
   const { count } = found;
-  const firstHost = loginFormHost(form);
 
   // The notes shown for editing are a secret view; it ends with the dialog, however it goes.
   useSecretView(notesShown);
@@ -122,13 +110,6 @@ export function ItemFormDialog({
     if (answer === undefined) return;
     setNotesShown(true);
     set({ notes: answer.notes ?? "" });
-  };
-  const openGenerator = () => {
-    // The generator keeps only the password it made last: one made before is typed in now, so
-    // that a second visit that ends without 「使用此密码」 cannot change what is saved.
-    if (form.password.kind === "generated")
-      set({ password: { kind: "set", value: form.password.value } });
-    setGenerating(true);
   };
 
   const save = async (event: SubmitEvent) => {
@@ -147,13 +128,14 @@ export function ItemFormDialog({
       onClose();
       return;
     }
+    const patch = loginPatch(form);
+    delete patch.totp_entry;
     const done = await submit.run(() =>
-      backend.dispatch({ command: "item_update", id: item.id, patch: loginPatch(form) }),
+      backend.dispatch({ command: "item_update", id: item.id, patch }),
     );
     if (done !== undefined) onClose();
   };
 
-  const linked = form.totp === null ? undefined : state.entries.find((e) => e.id === form.totp);
   const keeping = form.password.kind === "keep";
   return (
     <>
@@ -212,7 +194,9 @@ export function ItemFormDialog({
               mark={form.mark === "" ? null : form.mark}
               size={40}
             />
+            <span className="sr-only">{t("item.title")}</span>
             <Input
+              label={t("item.title")}
               aria-label={t("item.title")}
               placeholder={t("item.titlePlaceholder")}
               value={form.title}
@@ -225,21 +209,28 @@ export function ItemFormDialog({
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3.5">
             <Input
+              label={t("item.account")}
+              value={account}
+              onChange={(e) => setAccount(e.target.value)}
+              autoComplete="off"
+              data-testid="item-form-account"
+            />
+            <Input
               label={t("item.username")}
               value={form.username}
               onChange={(e) => set({ username: e.target.value })}
               autoComplete="off"
               data-testid="item-form-username"
             />
-            <Input
-              label={t("item.email")}
-              type="email"
-              value={form.email}
-              onChange={(e) => set({ email: e.target.value })}
-              autoComplete="off"
-              data-testid="item-form-email"
-            />
           </div>
+          <Input
+            label={t("item.email")}
+            type="email"
+            value={form.email}
+            onChange={(e) => set({ email: e.target.value })}
+            autoComplete="off"
+            data-testid="item-form-email"
+          />
           <div className="flex items-end gap-2">
             <PasswordField
               label={t("item.password")}
@@ -253,68 +244,7 @@ export function ItemFormDialog({
               className="flex-1"
               data-testid="item-form-password"
             />
-            <Button icon="dice" onClick={openGenerator} data-testid="item-form-generate">
-              {t("item.generate")}
-            </Button>
           </div>
-          <FormGroup title={t("item.sites.label")} help={t("item.sites.help")}>
-            {form.urls.map((row) => (
-              <div key={row.key} className="flex items-start gap-2" data-testid="item-form-url">
-                <Input
-                  aria-label={t("item.sites.label")}
-                  placeholder={t("item.sites.placeholder")}
-                  value={row.url}
-                  mono={row.matching === "regex"}
-                  onChange={(e) =>
-                    set({
-                      urls: form.urls.map((u) =>
-                        u.key === row.key ? { ...u, url: e.target.value } : u,
-                      ),
-                    })
-                  }
-                  error={
-                    tried && found.urls.has(row.key) ? t("item.errors.url_invalid") : undefined
-                  }
-                  className="flex-1"
-                />
-                <MatchingMenu
-                  value={row.matching}
-                  onChange={(matching) =>
-                    set({
-                      urls: form.urls.map((u) => (u.key === row.key ? { ...u, matching } : u)),
-                    })
-                  }
-                />
-                <IconButton
-                  icon="trash"
-                  tone="danger"
-                  label={t("item.sites.remove")}
-                  size={28}
-                  disabled={form.urls.length === 1 && row.url === ""}
-                  onClick={() =>
-                    set({
-                      urls:
-                        form.urls.length === 1
-                          ? [blankUrl()]
-                          : form.urls.filter((u) => u.key !== row.key),
-                    })
-                  }
-                />
-              </div>
-            ))}
-            <Button
-              variant="text"
-              size="sm"
-              icon="plus"
-              className="self-start"
-              onClick={() => set({ urls: [...form.urls, blankUrl()] })}
-              data-testid="item-form-add-url">
-              {t("item.sites.add")}
-            </Button>
-          </FormGroup>
-          <FormGroup title={t("item.code.label")}>
-            <CodeLink linked={linked} entries={state.entries} onChange={(totp) => set({ totp })} />
-          </FormGroup>
           <FormGroup title={t("item.notes.label")} aside={t("item.notes.secret")}>
             {form.notes === undefined ? (
               <Button
@@ -336,125 +266,136 @@ export function ItemFormDialog({
               />
             )}
           </FormGroup>
-          <FormGroup title={t("item.fields.label")}>
-            {form.fields
-              .filter((f) => !f.removed)
-              .map((field) => (
-                <CustomField
-                  key={field.key}
-                  field={field}
-                  onChange={(patch) =>
+          <details className="text-[13px] text-fg-muted">
+            <summary className="cursor-pointer py-2">{t("passwords.detail.more")}</summary>
+            <div className="flex flex-col gap-3.5">
+              <FormGroup title={t("item.sites.label")}>
+                {form.urls.map((row) => (
+                  <div key={row.key} className="flex items-start gap-2" data-testid="item-form-url">
+                    <Input
+                      aria-label={t("item.sites.label")}
+                      placeholder={t("item.sites.placeholder")}
+                      value={row.url}
+                      mono={row.matching === "regex"}
+                      onChange={(e) =>
+                        set({
+                          urls: form.urls.map((u) =>
+                            u.key === row.key ? { ...u, url: e.target.value } : u,
+                          ),
+                        })
+                      }
+                      error={
+                        tried && found.urls.has(row.key) ? t("item.errors.url_invalid") : undefined
+                      }
+                      className="flex-1"
+                    />
+                    <IconButton
+                      icon="trash"
+                      tone="danger"
+                      label={t("item.sites.remove")}
+                      size={28}
+                      disabled={form.urls.length === 1 && row.url === ""}
+                      onClick={() =>
+                        set({
+                          urls:
+                            form.urls.length === 1
+                              ? [blankUrl()]
+                              : form.urls.filter((u) => u.key !== row.key),
+                        })
+                      }
+                    />
+                  </div>
+                ))}
+                <Button
+                  variant="text"
+                  size="sm"
+                  icon="plus"
+                  className="self-start"
+                  onClick={() => set({ urls: [...form.urls, blankUrl()] })}
+                  data-testid="item-form-add-url">
+                  {t("item.sites.add")}
+                </Button>
+              </FormGroup>
+              <FormGroup title={t("item.fields.label")}>
+                {form.fields
+                  .filter((f) => !f.removed && !isAccountField(f.label))
+                  .map((field) => (
+                    <CustomField
+                      key={field.key}
+                      field={field}
+                      onChange={(patch) =>
+                        set({
+                          fields: form.fields.map((f) =>
+                            f.key === field.key ? { ...f, ...patch } : f,
+                          ),
+                        })
+                      }
+                    />
+                  ))}
+                <Button
+                  variant="text"
+                  size="sm"
+                  icon="plus"
+                  className="self-start"
+                  onClick={() =>
                     set({
-                      fields: form.fields.map((f) =>
-                        f.key === field.key ? { ...f, ...patch } : f,
-                      ),
+                      fields: [...form.fields, blankField()],
                     })
                   }
-                />
-              ))}
-            <Button
-              variant="text"
-              size="sm"
-              icon="plus"
-              className="self-start"
-              onClick={() =>
-                set({
-                  fields: [...form.fields, blankField()],
-                })
-              }
-              data-testid="item-form-add-field">
-              {t("item.fields.add")}
-            </Button>
-          </FormGroup>
-          <FormGroup title={t("item.organize.label")}>
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3.5">
-              <GroupCombobox
-                label={t("item.organize.group")}
-                value={form.group}
-                onChange={(group) => set({ group })}
-                groups={groups}
-                placeholder={t("entry.groupPlaceholder")}
-              />
-              <div>
-                <div className="mb-1 text-[12px] text-fg-muted">{t("item.organize.tags")}</div>
-                <TagsInput
-                  label={t("item.organize.tags")}
-                  value={form.tags}
-                  onChange={(tags) => set({ tags })}
-                  suggestions={tagSuggestions}
-                  placeholder={t("item.tags.placeholder")}
-                  data-testid="item-form-tags"
-                />
-              </div>
-            </div>
-            <div className="flex min-h-11 items-center justify-between gap-3">
-              <div className="flex flex-col">
-                <span className="text-[13px] text-fg">{t("item.organize.favorite")}</span>
-                <span className="text-[12px] text-fg-subtle">
-                  {t("item.organize.favoriteHelp")}
-                </span>
-              </div>
-              <Toggle
-                checked={form.favorite}
-                onChange={(favorite) => set({ favorite })}
-                ariaLabel={t("item.organize.favorite")}
-              />
-            </div>
-          </FormGroup>
-          <FormGroup title={t("item.appearance")}>
-            <AccountAppearance
-              hideLegend
-              issuer={form.title}
-              account={form.username}
-              color={form.color}
-              mark={form.mark}
-              onColor={(color) => set({ color })}
-              onMark={(mark) => set({ mark })}
-            />
-          </FormGroup>
-          <FormGroup title={t("item.protection.label")}>
-            <ProtectionChoice
-              value={form.protection}
-              onChange={(protection) => set({ protection })}
-              data-testid="item-form-protection"
-            />
-          </FormGroup>
-          <FormGroup title={t("item.autofill.label")}>
-            {AUTOFILL_PREFS.map((pref) => (
-              <div key={pref} className="flex min-h-11 items-center justify-between gap-3">
-                <div className="flex flex-col">
-                  <span className="text-[13px] text-fg">{t(`item.autofill.${pref}`)}</span>
-                  <span className="text-[12px] text-fg-subtle">
-                    {t("item.autofill.defaultIs", {
-                      value: t(
-                        state.browser.policy[pref] ? "item.autofill.on" : "item.autofill.off",
-                      ),
-                    })}
-                  </span>
+                  data-testid="item-form-add-field">
+                  {t("item.fields.add")}
+                </Button>
+              </FormGroup>
+              <FormGroup title={t("item.organize.label")}>
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3.5">
+                  <GroupCombobox
+                    label={t("item.organize.group")}
+                    value={form.group}
+                    onChange={(group) => set({ group })}
+                    groups={groups}
+                    placeholder={t("entry.groupPlaceholder")}
+                  />
+                  <div>
+                    <div className="mb-1 text-[12px] text-fg-muted">{t("item.organize.tags")}</div>
+                    <TagsInput
+                      label={t("item.organize.tags")}
+                      value={form.tags}
+                      onChange={(tags) => set({ tags })}
+                      suggestions={tagSuggestions}
+                      placeholder={t("item.tags.placeholder")}
+                      data-testid="item-form-tags"
+                    />
+                  </div>
                 </div>
-                <Segmented
-                  label={t(`item.autofill.${pref}`)}
-                  size="sm"
-                  value={form.autofill[pref]}
-                  onChange={(value) => set({ autofill: { ...form.autofill, [pref]: value } })}
-                  options={TRIS.map((value) => ({ value, label: t(`item.autofill.${value}`) }))}
-                  data-testid={`item-form-${pref}`}
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <div className="flex flex-col">
+                    <span className="text-[13px] text-fg">{t("item.organize.favorite")}</span>
+                    <span className="text-[12px] text-fg-subtle">
+                      {t("item.organize.favoriteHelp")}
+                    </span>
+                  </div>
+                  <Toggle
+                    checked={form.favorite}
+                    onChange={(favorite) => set({ favorite })}
+                    ariaLabel={t("item.organize.favorite")}
+                  />
+                </div>
+              </FormGroup>
+              <FormGroup title={t("item.appearance")}>
+                <AccountAppearance
+                  hideLegend
+                  issuer={form.title}
+                  account={form.username}
+                  color={form.color}
+                  mark={form.mark}
+                  onColor={(color) => set({ color })}
+                  onMark={(mark) => set({ mark })}
                 />
-              </div>
-            ))}
-          </FormGroup>
+              </FormGroup>
+            </div>
+          </details>
         </form>
       </Dialog>
-      {generating && (
-        <GeneratorDialog
-          domain={firstHost}
-          onClose={() => setGenerating(false)}
-          onUse={(value) => {
-            set({ password: { kind: "generated", value } });
-            setGenerating(false);
-          }}
-        />
-      )}
     </>
   );
 }
@@ -547,126 +488,6 @@ function CustomField({
           onChange={(e) => onChange({ pageField: e.target.value })}
         />
       </div>
-    </div>
-  );
-}
-
-/** How a site is matched: the three common ways, then the advanced ones (board 07-b). */
-function MatchingMenu({
-  value,
-  onChange,
-}: {
-  value: Matching;
-  onChange: (value: Matching) => void;
-}) {
-  const t = useT();
-  const common: Matching[] = ["domain", "host", "never"];
-  const advanced = MATCHINGS.filter((m) => !common.includes(m));
-  const option = (m: Matching) => ({
-    kind: "radio" as const,
-    id: m,
-    label: `${t(`item.matching.${m}`)} · ${t(`item.matching.${m}Help`)}`,
-    checked: m === value,
-  });
-  return (
-    <Menu
-      label={t("item.sites.matching")}
-      title={t("item.sites.matching")}
-      align="end"
-      sections={[
-        { label: t("item.matching.common"), items: common.map(option) },
-        { label: t("item.matching.advanced"), items: advanced.map(option) },
-      ]}
-      onSelect={(id) => {
-        const picked = MATCHINGS.find((m) => m === id);
-        if (picked !== undefined) onChange(picked);
-      }}
-      data-testid="item-form-matching"
-      triggerClassName="inline-flex h-8 w-32 shrink-0 items-center justify-between gap-1 rounded-6 bg-surface px-2.5 text-[13px] text-fg hairline transition-colors hover:bg-inset"
-      trigger={
-        <>
-          <span className="truncate">{t(`item.matching.${value}`)}</span>
-          <span aria-hidden className="text-fg-subtle">
-            ▾
-          </span>
-        </>
-      }
-    />
-  );
-}
-
-/** The account whose codes go with the login: the one linked, or a choice among the accounts, or
- *  one made on the spot (a QR code, a link, a key typed in), linked once it is added. */
-function CodeLink({
-  linked,
-  entries,
-  onChange,
-}: {
-  linked: EntryView | undefined;
-  entries: readonly EntryView[];
-  onChange: (id: string | null) => void;
-}) {
-  const t = useT();
-  const { settings } = useUiState();
-  const codes = useCodes();
-  const now = useClock();
-  const [picking, setPicking] = useState(false);
-  const still = motionReduced(settings);
-  return (
-    <div className="flex flex-col gap-2">
-      {linked !== undefined ? (
-        <div
-          className="flex h-13 items-center gap-2.5 rounded-10 bg-inset px-3"
-          data-testid="item-form-code">
-          <EntryAvatar
-            issuer={linked.issuer}
-            account={linked.account}
-            color={linked.color}
-            mark={linked.mark}
-            size={28}
-          />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-semibold text-fg">
-              {linked.issuer || linked.account}
-            </span>
-            {linked.issuer !== "" && (
-              <span className="truncate text-[11.5px] text-fg-muted">{linked.account}</span>
-            )}
-          </span>
-          <LinkedCode code={codes.get(linked.id)} now={now} still={still} size={16} ring={18} />
-          <Button variant="text" size="sm" onClick={() => setPicking(true)}>
-            {t("item.code.change")}
-          </Button>
-          <Button
-            variant="text-muted"
-            size="sm"
-            onClick={() => onChange(null)}
-            data-testid="item-form-code-unlink">
-            {t("item.code.unlink")}
-          </Button>
-        </div>
-      ) : (
-        <div className="flex items-center gap-3">
-          <Button
-            size="sm"
-            icon="key"
-            onClick={() => setPicking(true)}
-            data-testid="item-form-code-link">
-            {t("item.code.link")}
-          </Button>
-          <span className="text-[12px] text-fg-subtle">{t("item.code.linkHelp")}</span>
-        </div>
-      )}
-      {picking && (
-        <CodePicker
-          entries={entries}
-          onPick={(id) => {
-            onChange(id);
-            setPicking(false);
-          }}
-          onClose={() => setPicking(false)}
-        />
-      )}
     </div>
   );
 }

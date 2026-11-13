@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { type Backend, TauriBackend } from "@lockra/shared";
+import { ElectronBackend, type Backend, type ElectronTransport, TauriBackend } from "@lockra/shared";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -7,54 +7,22 @@ import { App } from "./App";
 import { installContextMenuPolicy } from "./app/context-menu";
 import "./index.css";
 
+declare global {
+  interface Window { lockraElectron?: ElectronTransport; }
+}
+
+
 async function createBackend(): Promise<Backend> {
   // `pnpm dev` in a browser: an in-memory core with sample accounts. `import.meta.env.DEV` is a
   // build-time constant, so a release build carries neither this branch nor the mock module.
-  if (import.meta.env.DEV && !isTauri()) {
-    const { MockBackend, sampleBrowser, sampleEntries, sampleItems } =
-      await import("@lockra/shared/mock");
+  if (import.meta.env.DEV && !isTauri() && !window.lockraElectron) {
+    // Development-only mock boundary keeps sample data out of release builds.
+    const { MockBackend, sampleEntries, sampleItems } = await import("@lockra/shared/mock");
     const entries = sampleEntries();
-    const query = new URLSearchParams(location.search);
-    // `?passwords`: password management, with the sample logins (a release build leaves it out).
-    // `?browser` adds the browser extension's integration, paired and with some activity;
-    // `?browser=pair` or `?browser=confirm` a request waiting for the user a few seconds in.
-    const browser = query.get("browser");
-    const passwords = query.has("passwords") || browser !== null;
-    const backend = new MockBackend({
-      entries,
-      phase: "locked",
-      ...(passwords ? { passwords, items: sampleItems(entries) } : {}),
-      ...(browser !== null
-        ? { browser: sampleBrowser(), settings: { browser_integration: true } }
-        : {}),
-    });
-    if (browser !== null) await backend.browserEnable(["chrome", "edge", "firefox"]);
-    if (browser === "pair")
-      setTimeout(() => {
-        backend.simulatePairRequest({
-          code: "123456",
-          browser: "chrome",
-          label: "",
-          extension: "egbpficliljjnpkjbigonldakfllebco",
-        });
-      }, 5_000);
-    if (browser === "confirm")
-      setTimeout(() => {
-        backend.simulateConfirm({
-          item_id: "00000000-0000-4000-8000-000000000000",
-          title: "招商银行",
-          username: "138 **** 5678",
-          frame_url: "https://www.cmbchina.com/login",
-          top_url: null,
-          browser: "chrome",
-          label: "",
-          reasons: ["protected"],
-          action: "fill",
-          needs_proof: true,
-        });
-      }, 5_000);
+    const backend = new MockBackend({ entries, phase: "locked", passwords: true, items: sampleItems(entries) });
     return backend;
   }
+  if (window.lockraElectron) return new ElectronBackend();
   return new TauriBackend();
 }
 

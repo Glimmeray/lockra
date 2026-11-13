@@ -229,7 +229,7 @@ export const en: Messages = {
     },
     sync: {
       rowOff: "Set up sync",
-      settingsHint: "Sync with your other devices on storage of your own or through a Lockra relay",
+      settingsHint: "Sync with your other devices through WebDAV",
       fromScan: "Scan",
       scan: "Scan to join",
       scanPrompt: "Point the camera at the invitation on the other device",
@@ -239,11 +239,11 @@ export const en: Messages = {
       scanHint:
         "Show the QR code on the other device (Settings › Sync › Invite another device), enter this phone's master password, then scan it.",
       needsStorage:
-        "This invitation carries no storage settings: the space is in a cloud drive folder on that computer. Fill in the storage this phone reaches the same folder at, such as that drive's WebDAV, then scan again.",
+        "This invitation has no storage settings. Enter the WebDAV settings for the same sync space and try again.",
       newVault:
         "There is no vault on this phone yet: joining creates one under this master password.",
       welcomeBody:
-        "Already syncing Lockra on other devices? Scan an invitation from one of them, and this phone gets the same accounts.",
+        "Already syncing on another device? Paste an invitation, or recover your passwords with the WebDAV settings and recovery key.",
       renameTitle: "Rename this device",
     },
   },
@@ -291,7 +291,7 @@ export const en: Messages = {
     badge: { code: "Code", conflict: "Conflict", readOnly: "Read-only" },
     emptyTitle: "No logins yet",
     emptyBody:
-      "Import them from a browser or another password manager, or add one. Passwords and codes share one vault: one master password, one backup.",
+      "Add your first password record with its platform, account, user name, password, email and other information.",
     emptyImport: "Import",
     emptyAdd: "Add login",
     noMatch: "No login matches “{query}”",
@@ -328,11 +328,12 @@ export const en: Messages = {
       more: "More actions",
       login: "Sign-in",
       sites: "Sites",
-      notes: "Notes",
+      notes: "Other",
       fields: "Custom fields",
       organize: "Organize",
       fill: "Filling and protection",
       record: "Record",
+      account: "Account",
       username: "User name",
       email: "Email",
       password: "Password",
@@ -374,8 +375,9 @@ export const en: Messages = {
     editTitle: "Edit login",
     save: "Save",
     delete: "Delete…",
-    title: "Title",
+    title: "Platform",
     titlePlaceholder: "GitHub, for example",
+    account: "Account",
     username: "User name",
     email: "Email",
     password: "Password",
@@ -427,7 +429,7 @@ export const en: Messages = {
       readClipboard: "Read the clipboard",
       pickImage: "Choose an image…",
     },
-    notes: { label: "Notes", secret: "Treated as a secret: sent only when shown" },
+    notes: { label: "Other", secret: "Treated as a secret: sent only when shown" },
     fields: {
       label: "Custom fields",
       add: "Add a field",
@@ -472,6 +474,7 @@ export const en: Messages = {
       url_invalid: "This is not an address",
     },
     copy: {
+      account: "Copy account",
       username: "Copy user name",
       email: "Copy email",
       password: "Copy password",
@@ -566,7 +569,7 @@ export const en: Messages = {
   welcome: {
     title: "Welcome to Lockra",
     subtitle:
-      "A two-factor authenticator encrypted on your own devices. Codes are generated here; sync is off unless you set it up, end-to-end encrypted, on storage of your own or through a Lockra relay.",
+      "A locally encrypted personal password book. Unlock with your master password; optionally sync through WebDAV with end-to-end encryption.",
     create: {
       title: "Create a vault",
       body: "Choose a master password. It cannot be recovered, so make sure you remember it.",
@@ -965,7 +968,7 @@ export const en: Messages = {
       about: "About",
     },
     general: {
-      lede: "The interface language, the order of the codes and automatic updates.",
+      lede: "Interface language, startup and automatic updates.",
       locale: {
         label: "Language",
         system: "Follow system",
@@ -980,8 +983,7 @@ export const en: Messages = {
       autoUpdateHelp:
         "Lockra looks for an update 10 seconds after start and every 4 hours while it runs, and downloads it in the background; choose Restart to update in the title bar to install it. Off: Lockra goes online only when you choose Check for updates.",
       launchAtLogin: "Start Lockra at login",
-      launchAtLoginHelp:
-        "Lockra starts when you sign in to the computer, so the browser extension and the quick search are ready. With Settings › Browser › Keep running after the window closes on, it stays in the tray and opens no window.",
+      launchAtLoginHelp: "Lockra starts when you sign in to the computer, and opens its window.",
       launchAtLoginHelpPlain:
         "Lockra starts when you sign in to the computer, and opens its window.",
       launchAtLoginFailed: "The system's login entry could not be written.",
@@ -1256,15 +1258,15 @@ export const en: Messages = {
     },
   },
   sync: {
-    lede: "End-to-end encrypted sync between your devices, on storage of your own or through a Lockra relay. The storage and the relay hold ciphertext only.",
+    lede: "End-to-end encrypted sync between your devices through WebDAV. The server holds ciphertext only.",
     off: {
       createTitle: "Start syncing from this device",
       createBody:
-        "Put the sync space on storage of your own (a WebDAV folder, an S3-compatible bucket, or a cloud drive's folder on a computer) or on a Lockra relay you run, so that sync depends on no one else's server. Then save the space's recovery key: if every device is lost, it recovers the space.",
+        "Create a sync space in your WebDAV folder. Save its recovery key: if every device is lost, it recovers the space.",
       createSubmit: "Start syncing",
       joinTitle: "Join an existing sync",
       joinBody:
-        "Scan another device's QR code, or paste its pairing link or invitation; with no other device, recover with the storage settings and the recovery key.",
+        "Paste another device's pairing link or invitation; with no other device, recover with the WebDAV settings and recovery key.",
     },
     storage: {
       kind: "Storage",
@@ -1374,9 +1376,10 @@ export const en: Messages = {
       fromInvite: "Pairing link",
       fromKey: "Recovery key",
       invite: "Pairing link or invitation",
-      inviteHint: "From Settings › Sync › Invite another device, on a device of the space.",
+      inviteHint:
+        "Paste an existing invitation, or join with the WebDAV settings and recovery key.",
       needsStorage:
-        "This invitation carries no storage settings: the space is in a cloud drive folder on that computer. Choose how this computer reaches it: the same drive's folder, or that drive's WebDAV.",
+        "This invitation has no storage settings. Enter the WebDAV settings for the same sync space.",
       syncKey: "Recovery key",
       submit: "Join",
       newVault:

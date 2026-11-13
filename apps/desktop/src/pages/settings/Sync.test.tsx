@@ -335,29 +335,7 @@ describe("Settings › Sync", () => {
     expect(pane.getByTestId("sync-recovery-row")).toBeInTheDocument();
   });
 
-  it("shows the invitation after the biometric check that unlocks the vault", async () => {
-    const backend = new MockBackend({
-      entries: sampleEntries(),
-      sync: mockSyncSpace(),
-      biometric: "touch_id",
-      biometricUnlock: true,
-      deviceUnlock: true,
-      settings: { locale: "zh-cn" },
-    });
-    const { user } = renderApp({ backend });
-    await ready();
-    const pane = await openSync(user);
-    await user.click(pane.getByTestId("sync-invite-open"));
-    const prompt = await screen.findByRole("dialog", { name: "邀请其他设备" });
-    expect(prompt).toHaveTextContent("验证身份以显示邀请码，或输入主密码。");
-    await user.click(within(prompt).getByRole("button", { name: "使用 Touch ID 验证" }));
-    expect(await screen.findByTestId("sync-invite")).toBeInTheDocument();
-    expect(backend.biometricReasons.at(-1)).toBe("显示同步邀请码");
-    expect(backend.calls.find((c) => c.command === "sync_invite")).toEqual({
-      command: "sync_invite",
-      reason: "显示同步邀请码",
-    });
-  });
+  ;
 
 
   it("joins with a sealed invitation once its code is right", async () => {

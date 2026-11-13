@@ -14,6 +14,7 @@ export function renderApp({ backend, mock }: RenderAppOptions = {}) {
   const core =
     backend ??
     new MockBackend({
+      passwords: true,
       entries: sampleEntries(),
       ...mock,
       settings: { locale: "zh-cn", ...mock?.settings },

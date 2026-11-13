@@ -3,6 +3,18 @@
 This page explains how to download and install Lockra on Windows, macOS, Linux and Android, how
 to check that a download is genuine, and where the browser extension comes from.
 
+## Personal Windows and Android build
+
+The personal build uses a Windows Electron app and a native Android app. It stores platform,
+account, user name, password, email and other information, with search, copying, master-password
+locking and encrypted WebDAV sync. The packages are built locally; the public release packages
+described below belong to the upstream edition.
+
+Run the Windows setup executable in `releases/windows`. On Android, install the signed APK from
+the local build. Keep the Android signing key: an update must use the same application ID and
+signing key to retain the existing vault. Do not uninstall the app before updating.
+
+
 ## Install with one command
 
 The install script picks the package for your computer, checks it against the release's

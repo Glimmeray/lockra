@@ -65,6 +65,61 @@ impl BrowserService {
     pub async fn listening(&self) -> bool {
         self.running.lock().await.as_ref().is_some_and(|r| !r.done.inner().is_finished())
     }
+    pub async fn enable_core(&self, core: &Core, browsers: Vec<String>) -> Result<Vec<BrowserStatus>, CoreError> {
+        offered(core)?;
+        let chosen: Vec<Browser> = browsers.iter().filter_map(|id| Browser::from_id(id)).collect();
+        let statuses = on_blocking(move || {
+            let manifests = Manifests::current()?;
+            for browser in chosen { manifests.write(browser)?; }
+            Ok(manifests.statuses())
+        }).await?;
+        sync_extension().await;
+        self.start(core.clone()).await.map_err(|_| ErrorCode::BrowserUnavailable)?;
+        core.browser_set_enabled(true)?;
+        Ok(statuses)
+    }
+
+    pub async fn disable_core(&self, core: &Core) -> Result<Vec<BrowserStatus>, CoreError> {
+        offered(core)?;
+        self.stop().await;
+        let statuses = on_blocking(|| Ok(Manifests::current()?.statuses())).await?;
+        core.browser_set_enabled(false)?;
+        Ok(statuses)
+    }
+
+    pub async fn statuses_core(&self, core: &Core) -> Result<Vec<BrowserStatus>, CoreError> {
+        offered(core)?;
+        on_blocking(|| Ok(Manifests::current()?.statuses())).await
+    }
+
+    /// The extension's folder as Settings › 浏览器 shows it; `None` when this build carries none.
+    pub async fn extension_core(&self, core: &Core) -> Result<Option<ExtensionFolder>, CoreError> {
+        offered(core)?;
+        let Some(bundle) = extension::carried() else { return Ok(None) };
+        on_blocking(|| Ok(Some(extension::status(&extension_folder()?, bundle)))).await
+    }
+
+    /// The folder's path, for the shell's clipboard.
+    pub async fn extension_path(&self, core: &Core) -> Result<String, CoreError> {
+        offered(core)?;
+        on_blocking(|| Ok(extension_folder()?.display().to_string())).await
+    }
+
+    /// The folder in the file manager; whether one started.
+    pub async fn extension_reveal(&self, core: &Core) -> Result<bool, CoreError> {
+        offered(core)?;
+        on_blocking(|| Ok(extension::reveal(&extension_folder()?))).await
+    }
+
+    /// The extension's self-install package in the system's browser: `None` once one opened it,
+    /// else its address.
+    pub async fn extension_download(&self, core: &Core, version: &str) -> Result<Option<String>, CoreError> {
+        offered(core)?;
+        let url = extension::download_url(version);
+        let address = url.clone();
+        let opened = tokio::task::spawn_blocking(move || extension::open_url(&address)).await.unwrap_or(false);
+        Ok(if opened { None } else { Some(url) })
+    }
 }
 
 /// At start, with the integration on: the manifests written again (the program may have moved),

@@ -44,7 +44,6 @@ import { Dock } from "../components/Dock";
 import { DeleteLoginDialog } from "../components/LoginParts";
 import { LoginSheet } from "../components/LoginSheet";
 import { RoundButton } from "../components/RoundButton";
-import { GeneratorSheet } from "../components/GeneratorSheet";
 
 export function Logins() {
   const t = useT();
@@ -61,7 +60,6 @@ export function Logins() {
   const [tags, setTags] = useState<string[]>([]);
   const [sheet, setSheet] = useState<ItemView | null>(null);
   const [deleting, setDeleting] = useState<ItemView | null>(null);
-  const [generating, setGenerating] = useState(false);
   const [copiedId, flash] = useFlash();
   const filters = useItemFilterChips(items);
   const activeGroup = filters.some((f) => f.value === group) ? group : ALL_GROUPS;
@@ -114,12 +112,6 @@ export function Logins() {
             </p>
           </div>
           <RoundButton
-            icon="dice"
-            label={t("generator.title")}
-            onClick={() => setGenerating(true)}
-            testId="logins-generate"
-          />
-          <RoundButton
             icon="lock"
             label={t("shell.nav.lock")}
             onClick={lock}
@@ -148,13 +140,6 @@ export function Logins() {
             title={t("passwords.emptyTitle")}
             actions={
               <>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  icon="download"
-                  onClick={() => nav.open({ name: "add" })}>
-                  {t("passwords.emptyImport")}
-                </Button>
                 <Button size="lg" icon="plus" onClick={() => nav.open({ name: "loginEdit" })}>
                   {t("mobile.dock.newLogin")}
                 </Button>
@@ -300,7 +285,6 @@ export function Logins() {
       </main>
       <Dock
         page="logins"
-        onCodes={nav.home}
         onLogins={() => scroller.current?.scrollTo({ top: 0, behavior: "smooth" })}
         onRaised={() => nav.open({ name: "loginEdit" })}
         onSettings={() => nav.open({ name: "settings" })}
@@ -322,7 +306,6 @@ export function Logins() {
           onDeleted={() => setDeleting(null)}
         />
       )}
-      {generating && <GeneratorSheet onClose={() => setGenerating(false)} />}
     </div>
   );
 }

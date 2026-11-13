@@ -13,5 +13,7 @@ export * from "./shortcut";
 export * from "./storage-form";
 export * from "./storage-presets";
 export * from "./tauri-backend";
+export * from "./electron-backend";
+export * from "./android-backend";
 export * from "./version";
 export * from "./login-form";

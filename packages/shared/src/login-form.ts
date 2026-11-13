@@ -3,7 +3,7 @@
 // form by themselves: the password and the hidden fields stay unless something is typed, and the
 // notes only once the user asked to edit them. A password made by the generator is sent as the
 // generator's (`{"type": "generated"}`), so it does not go back from the webview.
-import { hostOf } from "./items";
+import { hostOf, isAccountField } from "./items";
 import type {
   AccountColor,
   FieldChange,
@@ -77,6 +77,12 @@ export function blankField(): LoginFieldDraft {
   return { key: nextFormKey(), label: "", value: "", hidden: false, pageField: "", removed: false };
 }
 
+/** The dedicated account field remains a normal custom field for IPC compatibility. */
+export function blankAccountField(): LoginFieldDraft {
+  return { ...blankField(), label: "账号", hidden: false };
+}
+
+
 /** A new login's form, its title given (from a search that found nothing). */
 export function blankLoginForm(title = ""): LoginForm {
   return {
@@ -87,7 +93,7 @@ export function blankLoginForm(title = ""): LoginForm {
     urls: [blankUrl()],
     totp: null,
     notes: "",
-    fields: [],
+    fields: [blankAccountField()],
     group: "",
     tags: [],
     favorite: false,
@@ -100,6 +106,16 @@ export function blankLoginForm(title = ""): LoginForm {
 
 /** The form of a login being edited: everything but its secrets. */
 export function loginFormOf(item: ItemView): LoginForm {
+  const fields: LoginFieldDraft[] = item.fields.map((f) => ({
+    key: nextFormKey(),
+    id: f.id,
+    label: f.label,
+    value: f.hidden ? undefined : (f.value ?? ""),
+    hidden: f.hidden,
+    pageField: f.page_field ?? "",
+    removed: false,
+  }));
+  if (!fields.some((field) => isAccountField(field.label))) fields.unshift(blankAccountField());
   return {
     title: item.title,
     username: item.username,
@@ -111,15 +127,7 @@ export function loginFormOf(item: ItemView): LoginForm {
         : [blankUrl()],
     totp: item.totp_entry,
     notes: item.has_notes ? undefined : "",
-    fields: item.fields.map((f) => ({
-      key: nextFormKey(),
-      id: f.id,
-      label: f.label,
-      value: f.hidden ? undefined : (f.value ?? ""),
-      hidden: f.hidden,
-      pageField: f.page_field ?? "",
-      removed: false,
-    })),
+    fields,
     group: item.group ?? "",
     tags: [...item.tags],
     favorite: item.favorite,
@@ -171,7 +179,12 @@ function urlsOf(form: LoginForm) {
 function fieldChanges(fields: readonly LoginFieldDraft[]): FieldChange[] {
   return fields.flatMap((f): FieldChange[] => {
     if (f.id === undefined) {
-      if (f.removed || (f.label.trim() === "" && (f.value ?? "") === "")) return [];
+      if (
+        f.removed ||
+        (f.label.trim() === "" && (f.value ?? "") === "") ||
+        (isAccountField(f.label) && (f.value ?? "") === "")
+      )
+        return [];
       return [
         {
           label: f.label,

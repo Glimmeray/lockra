@@ -1,65 +1,35 @@
-// The command palette's items: every account (Enter copies its code), every login (Enter copies
-// its password, Tab moves to its other actions), the pages, and the actions of the unlocked app. A
-// development build adds the component showcase. Each copy hands its outcome to `onCopy` (the quick
-// search sends the window back after one).
-import { entryLabel, itemAccount, itemName } from "@lockra/shared";
+// Password notebook palette: saved passwords, copy, navigation and lock.
+import { itemAccount, itemName } from "@lockra/shared";
 import {
   type CommandAction,
   type CommandItem,
-  type IconName,
   noteUserLock,
-  useBackend,
   useItems,
   useT,
-  useUiState,
 } from "@lockra/ui";
 import { useMemo } from "react";
 import { useItemActions } from "../features/items/actions";
-import { useDispatch, useGuarded } from "./dispatch";
-import { PAGES, type PageId, passwordsPage, useShell } from "./shell-state";
+import { useDispatch } from "./dispatch";
+import { useShell } from "./shell-state";
 
-const PAGE_ICONS = {
-  codes: "key",
-  passwords: "lock",
-  generator: "dice",
-  import: "download",
-  export: "upload",
-  backup: "archive",
-} as const satisfies Record<PageId, IconName>;
 
 /** The palette's items; `onCopy` hears of each copy run from them, with whether it went to the
  *  clipboard. */
 export function useCommands(onCopy?: (copied: Promise<boolean>) => void): CommandItem[] {
   const t = useT();
-  const state = useUiState();
   const shell = useShell();
   const dispatch = useDispatch();
-  const guarded = useGuarded();
-  const { backend } = useBackend();
   const logins = useItems();
   const login = useItemActions();
-  const { entries } = state;
-  const passwords = state.features.passwords;
   return useMemo(() => {
     const copy = (work: Promise<boolean>) => {
       if (onCopy) onCopy(work);
       else void work;
     };
-    const accounts = t("palette.group.accounts");
     const pages = t("palette.group.pages");
     const actions = t("palette.group.actions");
-    const items: CommandItem[] = entries.map((entry) => ({
-      id: `copy:${entry.id}`,
-      group: accounts,
-      label: entryLabel(entry.issuer, entry.account),
-      icon: "copy",
-      hint: t("palette.copyCode"),
-      run: () =>
-        copy(
-          dispatch({ command: "entry_copy", id: entry.id }).then((answer) => answer !== undefined),
-        ),
-    }));
-    if (passwords) {
+    const items: CommandItem[] = [];
+    {
       const group = t("palette.group.logins");
       for (const item of logins ?? []) {
         const account = itemAccount(item);
@@ -83,15 +53,6 @@ export function useCommands(onCopy?: (copied: Promise<boolean>) => void): Comman
                     copy(
                       login.copy(item, { type: account === item.username ? "username" : "email" }),
                     ),
-                },
-              ]),
-          ...(item.totp_entry === null
-            ? []
-            : [
-                {
-                  id: "code",
-                  label: t("palette.login.copyCode"),
-                  run: () => copy(login.copy(item, { type: "totp" })),
                 },
               ]),
           ...(item.has_password
@@ -121,45 +82,15 @@ export function useCommands(onCopy?: (copied: Promise<boolean>) => void): Comman
         });
       }
     }
-    for (const page of PAGES) {
-      if (passwordsPage(page) && !passwords) continue;
-      items.push({
-        id: `page:${page}`,
-        group: pages,
-        label: t(`shell.nav.${page}`),
-        icon: PAGE_ICONS[page],
-        run: () => shell.navigate(page),
-      });
-    }
+    items.push({ id: "page:passwords", group: pages, label: t("shell.nav.passwords"), icon: "lock", run: () => shell.navigate("passwords") });
     items.push(
       {
-        id: "add-manual",
+        id: "add-password",
         group: actions,
-        label: t("codes.add.manual"),
+        label: t("item.newTitle"),
         icon: "plus",
         keys: "Ctrl N",
-        run: () => shell.open({ type: "add_manual" }),
-      },
-      {
-        id: "add-uri",
-        group: actions,
-        label: t("codes.add.uri"),
-        icon: "link",
-        run: () => shell.open({ type: "add_uri" }),
-      },
-      {
-        id: "import-clipboard",
-        group: actions,
-        label: t("codes.add.clipboard"),
-        icon: "clipboard",
-        run: () => void dispatch({ command: "import_clipboard" }),
-      },
-      {
-        id: "import-image",
-        group: actions,
-        label: t("codes.add.image"),
-        icon: "image",
-        run: () => void guarded(() => backend.pickImportFiles("images")),
+        run: () => shell.open({ type: "item_new" }),
       },
       {
         id: "lock",
@@ -194,5 +125,5 @@ export function useCommands(onCopy?: (copied: Promise<boolean>) => void): Comman
       });
     }
     return items;
-  }, [t, entries, passwords, logins, login, shell, dispatch, guarded, backend, onCopy]);
+  }, [t, logins, login, shell, dispatch, onCopy]);
 }

@@ -9,10 +9,17 @@ export function itemName(item: ItemView): string {
   return item.title || item.username || item.email || (itemHost(item) ?? "");
 }
 
-/** Who a login signs in as: the user name, else the email address. */
-export function itemAccount(item: ItemView): string {
-  return item.username || item.email;
+/** The dedicated account identifier stored as a regular custom field for format compatibility. */
+export const ACCOUNT_FIELD_LABELS = ["账号", "Account"] as const;
+
+export function isAccountField(label: string): boolean {
+  return (ACCOUNT_FIELD_LABELS as readonly string[]).includes(label.trim());
 }
+
+export function itemAccount(item: ItemView): string {
+  return item.username || item.email || item.fields.find((field) => isAccountField(field.label))?.value || "";
+}
+
 
 /** The host of a site saved as `url` (`https://login.example.com/x` → `login.example.com`), or
  *  `null` for text that names none. */
@@ -93,6 +100,7 @@ function searchText(item: ItemView): string {
     item.title,
     item.username,
     item.email,
+    ...item.fields.filter((field) => isAccountField(field.label)).map((field) => field.value ?? ""),
     item.group ?? "",
     ...item.urls.map((u) => u.url),
     ...item.tags,

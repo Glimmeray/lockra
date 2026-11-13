@@ -1,24 +1,16 @@
-// A login's form on the phone (boards 26, 27): new or edited, 保存 in the bar. Its model and what
-// saving it sends are the desktop's (@lockra/shared `login-form`): the password and the hidden
-// fields stay unless something is typed, the notes come only when asked for, a password made by the
-// generator is saved as the generator's. The browser autofill settings are the desktop's to change;
-// the form keeps them as they are.
+// Password notebook form. Hidden values and existing integration metadata stay unchanged.
 import {
-  type EntryView,
   type ItemView,
   type LoginFieldDraft,
   type LoginForm,
-  MATCHINGS,
-  type Matching,
   blankField,
   blankLoginForm,
   blankUrl,
-  entryLabel,
   errorText,
+  isAccountField,
   itemGroups,
   itemTags,
   loginDraft,
-  loginFormHost,
   loginFormOf,
   loginPatch,
   loginProblems,
@@ -27,12 +19,9 @@ import {
 import {
   Banner,
   Button,
-  EntryAvatar,
-  Icon,
   IconButton,
   Input,
   PasswordField,
-  ProtectionChoice,
   Segmented,
   TagsInput,
   Textarea,
@@ -40,7 +29,6 @@ import {
   useItems,
   useSubmit,
   useT,
-  useUiState,
 } from "@lockra/ui";
 import {
   type ReactNode,
@@ -53,10 +41,8 @@ import {
 } from "react";
 import { useNav } from "../app/nav";
 import { useItemActions } from "../app/verify";
-import { BottomSheet } from "../components/BottomSheet";
-import { GeneratorSheet } from "../components/GeneratorSheet";
 import { GroupInput } from "../components/GroupInput";
-import { DeleteLoginDialog, LoginCode } from "../components/LoginParts";
+import { DeleteLoginDialog } from "../components/LoginParts";
 import { Page } from "../components/Page";
 import { SwitchRow } from "../components/Rows";
 
@@ -64,7 +50,6 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
   const t = useT();
   const nav = useNav();
   const { backend } = useBackend();
-  const state = useUiState();
   const items = useItems();
   const actions = useItemActions();
   const formId = useId();
@@ -75,12 +60,21 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
   );
   const [tried, setTried] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [generating, setGenerating] = useState(false);
   const [notesShown, setNotesShown] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const groups = useMemo(() => itemGroups(items ?? []), [items]);
   const tagSuggestions = useMemo(() => itemTags(items ?? []).map((c) => c.tag), [items]);
   const set = (change: Partial<LoginForm>) => setForm((f) => ({ ...f, ...change }));
+  const accountField = form.fields.find((field) => isAccountField(field.label));
+  const account = accountField?.value ?? "";
+  const setAccount = (value: string) => {
+    if (accountField === undefined) return;
+    set({
+      fields: form.fields.map((field) =>
+        field.key === accountField.key ? { ...field, value, hidden: false } : field,
+      ),
+    });
+  };
   const found = loginProblems(form);
   // The notes shown for editing are a secret view; it ends with the page, however it goes.
   useEffect(() => {
@@ -100,12 +94,6 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
     if (answer === undefined) return;
     setNotesShown(true);
     set({ notes: answer.notes ?? "" });
-  };
-  const openGenerator = () => {
-    // The generator keeps only the password it made last (the desktop form's reason).
-    if (form.password.kind === "generated")
-      set({ password: { kind: "set", value: form.password.value } });
-    setGenerating(true);
   };
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -127,7 +115,6 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
     );
     if (done !== undefined) nav.back();
   };
-  const linked = form.totp === null ? undefined : state.entries.find((e) => e.id === form.totp);
   return (
     <Page
       title={item === undefined ? t("item.newTitle") : t("item.editTitle")}
@@ -175,6 +162,14 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
           />
           <Input
             size="lg"
+            label={t("item.account")}
+            value={account}
+            onChange={(e) => setAccount(e.target.value)}
+            autoComplete="off"
+            data-testid="login-account"
+          />
+          <Input
+            size="lg"
             label={t("item.username")}
             value={form.username}
             onChange={(e) => set({ username: e.target.value })}
@@ -200,10 +195,26 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
             autoComplete="new-password"
             data-testid="login-password"
           />
-          <Button size="lg" icon="dice" onClick={openGenerator} data-testid="login-generate">
-            {t("passwords.add.generate")}
-          </Button>
         </div>
+        <Part title={t("item.notes.label")} aside={t("item.notes.secret")}>
+          {form.notes === undefined ? (
+            <Button
+              icon="eye"
+              className="self-start"
+              onClick={() => void loadNotes()}
+              data-testid="login-notes-load">
+              {t("passwords.detail.show")}
+            </Button>
+          ) : (
+            <Textarea
+              aria-label={t("item.notes.label")}
+              value={form.notes}
+              onChange={(e) => set({ notes: e.target.value })}
+              className="h-24 text-[15px]"
+              data-testid="login-notes"
+            />
+          )}
+        </Part>
         <Part title={t("item.sites.label")}>
           {form.urls.map((row) => (
             <div key={row.key} className="flex flex-col gap-2" data-testid="login-url">
@@ -243,12 +254,6 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
                   }
                 />
               </div>
-              <MatchingPicker
-                value={row.matching}
-                onChange={(matching) =>
-                  set({ urls: form.urls.map((u) => (u.key === row.key ? { ...u, matching } : u)) })
-                }
-              />
             </div>
           ))}
           <Button
@@ -260,31 +265,9 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
             {t("item.sites.add")}
           </Button>
         </Part>
-        <Part title={t("item.code.label")}>
-          <CodePicker linked={linked} entries={state.entries} onChange={(totp) => set({ totp })} />
-        </Part>
-        <Part title={t("item.notes.label")} aside={t("item.notes.secret")}>
-          {form.notes === undefined ? (
-            <Button
-              icon="eye"
-              className="self-start"
-              onClick={() => void loadNotes()}
-              data-testid="login-notes-load">
-              {t("passwords.detail.show")}
-            </Button>
-          ) : (
-            <Textarea
-              aria-label={t("item.notes.label")}
-              value={form.notes}
-              onChange={(e) => set({ notes: e.target.value })}
-              className="h-24 text-[15px]"
-              data-testid="login-notes"
-            />
-          )}
-        </Part>
         <Part title={t("item.fields.label")}>
           {form.fields
-            .filter((f) => !f.removed)
+            .filter((f) => !f.removed && !isAccountField(f.label))
             .map((field) => (
               <CustomField
                 key={field.key}
@@ -328,15 +311,6 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
             />
           </div>
         </Part>
-        <Part title={t("item.protection.label")}>
-          <ProtectionChoice
-            size="lg"
-            value={form.protection}
-            onChange={(protection) => set({ protection })}
-            data-testid="login-protection"
-          />
-          <p className="text-[13px] text-fg-subtle">{t("mobile.logins.autofillNote")}</p>
-        </Part>
         {item !== undefined && !item.read_only && (
           <Button
             variant="text-danger"
@@ -348,16 +322,6 @@ export function LoginEdit({ item, title = "" }: { item?: ItemView; title?: strin
           </Button>
         )}
       </form>
-      {generating && (
-        <GeneratorSheet
-          domain={loginFormHost(form)}
-          onClose={() => setGenerating(false)}
-          onUse={(value) => {
-            set({ password: { kind: "generated", value } });
-            setGenerating(false);
-          }}
-        />
-      )}
       {deleting && item !== undefined && (
         <DeleteLoginDialog
           item={item}
@@ -442,166 +406,3 @@ function CustomField({
   );
 }
 
-/** How a site is matched, chosen in a sheet: the three common ways, then the advanced ones. */
-function MatchingPicker({
-  value,
-  onChange,
-}: {
-  value: Matching;
-  onChange: (value: Matching) => void;
-}) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const common: Matching[] = ["domain", "host", "never"];
-  const ordered = [...common, ...MATCHINGS.filter((m) => !common.includes(m))];
-  return (
-    <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-        className="flex h-11 items-center gap-2 rounded-6 bg-surface px-3 text-left text-[15px] text-fg hairline"
-        data-testid="login-matching">
-        <span className="min-w-0 flex-1 truncate">
-          {t("mobile.logins.matching", { name: t(`item.matching.${value}`) })}
-        </span>
-        <Icon name="chevronDown" size={16} className="shrink-0 text-fg-subtle" />
-      </button>
-      {open && (
-        <BottomSheet
-          title={t("mobile.logins.matchingTitle")}
-          onClose={() => setOpen(false)}
-          data-testid="matching-sheet">
-          <div
-            role="listbox"
-            aria-label={t("mobile.logins.matchingTitle")}
-            className="flex flex-col pb-1">
-            {ordered.map((m, i) => (
-              <button
-                key={m}
-                type="button"
-                role="option"
-                aria-selected={m === value}
-                onClick={() => {
-                  onChange(m);
-                  setOpen(false);
-                }}
-                className={`flex min-h-14 w-full items-center gap-3 rounded-10 px-3 py-2 text-left active:bg-inset ${i === common.length ? "mt-1 border-t border-border" : ""}`}>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-[15px] text-fg">{t(`item.matching.${m}`)}</span>
-                  <span className="text-[13px] text-fg-muted">{t(`item.matching.${m}Help`)}</span>
-                </span>
-                {m === value && <Icon name="check" size={18} className="shrink-0 text-accent" />}
-              </button>
-            ))}
-          </div>
-        </BottomSheet>
-      )}
-    </>
-  );
-}
-
-/** The account whose codes go with the login: the one linked, or a choice among the accounts. */
-function CodePicker({
-  linked,
-  entries,
-  onChange,
-}: {
-  linked: EntryView | undefined;
-  entries: readonly EntryView[];
-  onChange: (id: string | null) => void;
-}) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      {linked !== undefined ? (
-        <div
-          className="flex min-h-16 items-center gap-3 rounded-14 bg-surface px-3 hairline panel"
-          data-testid="login-code-card">
-          <EntryAvatar
-            issuer={linked.issuer}
-            account={linked.account}
-            color={linked.color}
-            mark={linked.mark}
-            size={36}
-          />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[15px] font-semibold text-fg">
-              {entryLabel(linked.issuer, linked.account)}
-            </span>
-            <LoginCode entryId={linked.id} size={14} ring={16} />
-          </span>
-          <Button variant="text" onClick={() => setOpen(true)} data-testid="login-code-change">
-            {t("item.code.change")}
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1">
-          <Button
-            size="lg"
-            icon="key"
-            onClick={() => setOpen(true)}
-            disabled={entries.length === 0}
-            data-testid="login-code-link">
-            {t("item.code.link")}
-          </Button>
-          <span className="text-[13px] text-fg-subtle">{t("item.code.linkHelp")}</span>
-        </div>
-      )}
-      {open && (
-        <BottomSheet
-          title={t("mobile.logins.codeSheet")}
-          onClose={() => setOpen(false)}
-          data-testid="code-sheet">
-          <div
-            role="listbox"
-            aria-label={t("mobile.logins.codeSheet")}
-            className="flex flex-col pb-1">
-            {linked !== undefined && (
-              <button
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={() => {
-                  onChange(null);
-                  setOpen(false);
-                }}
-                className="flex min-h-12 w-full items-center gap-3 rounded-10 px-3 text-left text-[15px] text-fg active:bg-inset"
-                data-testid="code-sheet-none">
-                <Icon name="x" size={18} className="shrink-0 text-fg-subtle" />
-                {t("mobile.logins.noCode")}
-              </button>
-            )}
-            {entries.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                role="option"
-                aria-selected={entry.id === linked?.id}
-                onClick={() => {
-                  onChange(entry.id);
-                  setOpen(false);
-                }}
-                className="flex min-h-14 w-full items-center gap-3 rounded-10 px-3 text-left active:bg-inset"
-                data-testid="code-sheet-option">
-                <EntryAvatar
-                  issuer={entry.issuer}
-                  account={entry.account}
-                  color={entry.color}
-                  mark={entry.mark}
-                  size={32}
-                />
-                <span className="min-w-0 flex-1 truncate text-[15px] text-fg">
-                  {entryLabel(entry.issuer, entry.account)}
-                </span>
-                <LoginCode entryId={entry.id} size={14} ring={16} />
-              </button>
-            ))}
-          </div>
-        </BottomSheet>
-      )}
-    </>
-  );
-}

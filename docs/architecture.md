@@ -1,10 +1,34 @@
 # Lockra architecture
 
-Lockra is a desktop TOTP/HOTP authenticator: a Rust core in a Tauri 2 shell, with a React
-webview for the interface; an Android app on the same core ships from 0.7.0 (below, "The phone
-shell"). Password management (logins, the generator, the browser extension) is in every build
-from 0.10.0 (below, "The core"). Read this first; `docs/formats.md` has the file formats,
-`docs/security.md` the security model and `DESIGN.md` the design system.
+The personal edition uses Electron on Windows and a Kotlin WebView host on Android, both backed
+by the existing Rust core and bridge. The six-field password interface retains the vault format
+and encrypted WebDAV protocol. The upstream Tauri shells and broader features described below
+remain in the source tree; they are not the runtime hosts of the personal edition.
+
+## Personal native hosts
+
+Windows runs `apps/desktop/electron/main.ts`, with a sandboxed renderer and context-isolated
+preload. The main process owns the `lockra-host` Rust subprocess and native clipboard. A packaged
+app loads `lockra-host.exe` from its resources directory. Build the installer with
+`corepack pnpm --filter @lockra/desktop run electron:package`; output is `releases/windows`.
+
+Android runs `MainActivity.kt` and `NativeCore.kt` under
+`apps/mobile/src-tauri/gen/android/app/src/main/kotlin/dev/lockra/mobile`. Gradle compiles
+`apps/mobile/native-core` through cargo-ndk and bundles the React production assets. The JNI host
+owns the core runtime; `AndroidBackend` carries bridge commands and events. Only the local
+appassets origin's main frame can use the WebMessageListener bridge. Vault and configuration
+files stay in the app's no-backup private directory. Backgrounding locks the vault; copying is
+performed by Android's clipboard service, with the sensitive-content flag.
+
+Use `corepack pnpm --filter @lockra/mobile run android:build` for a debug APK or `android:release`
+for release output. The build needs JDK 21, Android SDK 36, NDK 28.2.13676358, cargo-ndk and the
+Rust Android targets. `-PlockraAbis=arm64-v8a,x86_64` selects both supported architectures.
+Android's version comes from the root `package.json`; its version code encodes major, minor and
+patch. Release APKs must be signed with a retained private key before installation. Updates
+must retain the signing key and application ID; uninstalling destroys the private vault.
+
+`docs/formats.md` describes the unchanged file formats; `docs/security.md` describes the security
+model and `DESIGN.md` the design system.
 
 ## Layout
 

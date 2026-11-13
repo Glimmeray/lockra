@@ -26,11 +26,13 @@ pub mod per_build;
 pub mod quick_access;
 pub mod sync;
 pub mod updater;
+pub mod controller;
+pub use controller::DesktopController;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lockra_bridge::{UiCommand, dispatch};
+use lockra_bridge::UiCommand;
 use lockra_core::ports::{
     Biometrics, Clipboard, CodeSink, MemorySecretStore, NoSecretStore, NoUpdater, PortError, SecretStore, SyncTransport, SystemClock, Updater,
 };
@@ -177,6 +179,32 @@ pub fn biometric_check() -> Arc<dyn Biometrics> {
     }
     Arc::new(biometrics::PlatformBiometrics::default())
 }
+/// Build the shared controller for a non-Tauri desktop host.
+///
+/// The Electron process owns transport and window policy; this function owns the same core ports
+/// as the Tauri shell. Native file dialogs remain transport-specific and are intentionally not
+/// part of this constructor.
+pub fn start_host_controller(data_dir: PathBuf, config_dir: PathBuf, app_version: String) -> DesktopController {
+    let clipboard: Arc<dyn Clipboard> = Arc::new(clipboard::ArboardClipboard::spawn());
+    let config = CoreConfig {
+        data_dir,
+        config_dir,
+        app_version,
+        kdf: KdfCost::DEFAULT,
+        platform: Platform::current(),
+        features: Features::default(),
+    };
+    let ports = Ports {
+        secrets: secret_store(),
+        clipboard: clipboard.clone(),
+        clock: Arc::new(SystemClock),
+        updater: Arc::new(NoUpdater),
+        sync: Arc::new(sync::Storages),
+        biometrics: biometric_check(),
+    };
+    DesktopController::start(config, ports)
+}
+
 
 /// Code frames into a Tauri channel.
 struct ChannelSink(Channel<CodesFrame>);
@@ -197,9 +225,9 @@ fn protect<R: Runtime>(app: &AppHandle<R>, on: bool) {
 
 /// Every core command: the bridge runs it; screen-capture protection follows the secret views.
 #[tauri::command]
-async fn lockra_dispatch<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>, command: UiCommand) -> Result<Value, CoreError> {
+async fn lockra_dispatch<R: Runtime>(app: AppHandle<R>, core: State<'_, DesktopController>, command: UiCommand) -> Result<Value, CoreError> {
     let (shows, hides) = (command.shows_secret(), command.hides_secret());
-    let result = dispatch(&core, command).await;
+    let result = core.dispatch(command).await;
     if result.is_ok() && shows {
         protect(&app, true);
     }
@@ -211,14 +239,14 @@ async fn lockra_dispatch<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>, c
 
 /// Stream code frames to `on_frame`, replacing any previous stream.
 #[tauri::command]
-async fn codes_subscribe(core: State<'_, Core>, on_frame: Channel<CodesFrame>) -> Result<(), CoreError> {
+async fn codes_subscribe(core: State<'_, DesktopController>, on_frame: Channel<CodesFrame>) -> Result<(), CoreError> {
     core.subscribe_codes(Arc::new(ChannelSink(on_frame)));
     Ok(())
 }
 
 /// Stop the code stream.
 #[tauri::command]
-async fn codes_unsubscribe(core: State<'_, Core>) -> Result<(), CoreError> {
+async fn codes_unsubscribe(core: State<'_, DesktopController>) -> Result<(), CoreError> {
     core.unsubscribe_codes();
     Ok(())
 }
@@ -545,6 +573,8 @@ pub fn build_app<R: Runtime>(builder: tauri::Builder<R>, options: ShellOptions) 
             let ports = Ports { secrets, clipboard, clock: Arc::new(SystemClock), updater, sync, biometrics: biometric_check() };
             // The core's scheduler is a tokio task: start it inside Tauri's runtime.
             let core = tauri::async_runtime::block_on(async move { Core::start(config, ports) });
+            let controller = DesktopController::from_core(core.clone());
+            app.manage(controller);
             app.manage(core.clone());
             app.manage(quick_access::QuickAccess::new(options.global_shortcuts));
             // The login entry, written again where it is on: the program may have moved.

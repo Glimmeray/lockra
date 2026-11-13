@@ -5,16 +5,13 @@ import { useEffect } from "react";
 import { type SettingsSection, useShell } from "../../app/shell-state";
 import { About } from "./About";
 import { Appearance } from "./Appearance";
-import { Browser } from "./Browser";
 import { General } from "./General";
 import { Security } from "./Security";
 import { Sync } from "./Sync";
 
-/** The groups, in order; 浏览器 only where this build offers the browser extension. */
-export function settingsSections(browser: boolean): readonly SettingsSection[] {
-  return browser
-    ? ["general", "appearance", "security", "sync", "browser", "about"]
-    : ["general", "appearance", "security", "sync", "about"];
+/** Personal notebook settings; browser integration stays outside this UI. */
+export function settingsSections(_browser: boolean): readonly SettingsSection[] {
+  return ["general", "appearance", "security", "sync", "about"];
 }
 
 const TITLE_ID = "lk-settings-title";
@@ -129,7 +126,6 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
             {section === "appearance" && <Appearance />}
             {section === "security" && <Security />}
             {section === "sync" && <Sync />}
-            {section === "browser" && browser.available && <Browser />}
             {section === "about" && <About />}
           </div>
         </div>

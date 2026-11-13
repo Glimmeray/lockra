@@ -18,7 +18,6 @@ import {
   IconButton,
   Input,
   LampText,
-  SyncKeyReminder,
   useBackend,
   useDispatch,
   useNow,
@@ -93,7 +92,17 @@ function SyncOn({ space }: { space: SyncSpaceView }) {
   const close = () => setDialog(null);
   return (
     <div className="flex flex-col gap-5">
-      <SyncKeyReminder size="lg" onShow={() => nav.open({ name: "syncKey" })} />
+      {!space.key_saved && (
+        <div data-testid="sync-key-reminder">
+          <Banner tone="warn" marker="icon" actions={
+            <Button size="lg" onClick={() => nav.open({ name: "syncKey" })}>
+              {t("sync.keyReminder.show")}
+            </Button>
+          }>
+            {t("sync.keyReminder.body")}
+          </Banner>
+        </div>
+      )}
       <Card className="flex flex-col gap-3">
         <LampText tone={line.tone} pulse={syncing}>
           <span data-testid="sync-status">{line.text}</span>
@@ -247,13 +256,6 @@ function SyncOn({ space }: { space: SyncSpaceView }) {
       </Section>
       <p className="-mt-3 px-1 text-[13px] text-fg-muted">{t("sync.devices.description")}</p>
       <Card padding="none" className="p-1">
-        <ActionRow
-          icon="qr"
-          label={t("sync.invite.open")}
-          opensPage
-          onClick={() => nav.open({ name: "syncInvite" })}
-          testId="sync-invite-open"
-        />
         <ActionRow
           icon="close"
           label={t("sync.disable.open")}

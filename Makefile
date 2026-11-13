@@ -68,7 +68,7 @@ extension: ## The browser extension's zips, deterministic, in apps/extension/dis
 
 .PHONY: android-apk
 android-apk: ## The phone app's debug APK for arm64 (needs ANDROID_HOME, NDK_HOME and JDK 21)
-	cd apps/mobile && $(PNPM) tauri android build --debug --target aarch64 --apk
+	cd apps/mobile && $(PNPM) run android:build
 
 .PHONY: verify
 verify: check ## Alias of check

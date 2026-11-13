@@ -1,78 +1,46 @@
 # Quick start
 
-This page takes you from a fresh install to copying your first code in a few minutes.
+Save a password record, copy an individual field, and sync it between Windows and Android with WebDAV.
 
 ## Create the vault
 
-When Lockra starts for the first time it asks for a master password. The master password encrypts
-all your accounts and **cannot be recovered**: if you forget it, nobody can open the vault, not even
-with a backup made under it. Choose a sentence that only you know and that you can type reliably,
-at least eight characters long, and enter it twice. The strength bar under the field helps.
+Choose a master password of at least eight characters and enter it twice. Keep it somewhere safe: it cannot be recovered. Unlock the vault with this password when you return.
 
-If you already have a Lockra backup, choose **Restore a backup** instead: the backup's password
-becomes the master password.
+## Add a password record
 
-## Bring in your accounts
+The app opens on **Passwords**. Add a record with these six fields:
 
-Open **Import** in the sidebar and choose the source:
+- Platform: the service name.
+- Account: an account identifier, separate from the user name.
+- User name.
+- Password.
+- Email.
+- Other: additional notes.
 
-- **Google Authenticator**: export the accounts on the phone, photograph the QR codes with another
-  device, and drop the photos on the window. See [Google Authenticator](/transfer/google).
-- **Microsoft Authenticator**: see [Microsoft Authenticator](/transfer/microsoft); it needs a rooted
-  Android phone.
-- **A website's setup page**: when a site shows a QR code to set up an authenticator, take a
-  screenshot of it, or copy its otpauth link, and choose **Import from the clipboard**.
+Save the record. Search by platform, account or user name, select a record, then copy its user name, password or email with the corresponding button. Passwords are hidden until revealed. When editing an existing record, leaving its password unchanged preserves the saved secret.
 
-Lockra lists what it found before saving anything. Check the list and choose **Import**. Passwords
-from a browser or a password manager come in the same way
-([Importing and exporting logins](/passwords/import-export)).
+## Sync with WebDAV
 
-You can also add one account by hand: **Add › Enter manually** on the codes page, or `Ctrl N`.
+Open **Settings › Sync** and configure your WebDAV storage. Create a sync space on the first device, then join that space on the other device using the existing space credentials. Use the same WebDAV location on both devices; creating two independent spaces does not connect them.
 
-## Copy a code
-
-The **Codes** page lists your accounts with their current code and a ring that shows the time left.
-Click an account to copy its code, then paste it into the site. Lockra clears the clipboard 30
-seconds later if it still holds the code.
-
-`Ctrl K` opens the command palette: type part of an account's name and press Enter to copy its
-code without touching the mouse.
-
-## Turn on automatic backups
-
-Open **Backup**, turn on **Automatic backup** and choose a folder, ideally one that a cloud drive
-synchronises. From now on an encrypted backup is written there a few seconds after every change.
-See [Backups and restore](/backup/).
+Sync after making a change, then sync on the other device to receive it. A connection error does not replace the locally saved record: restore the connection and retry. Local encryption remains enabled.
 
 ## Lock when you leave
 
-Lockra locks itself after five idle minutes. `Ctrl L` locks at once; the master password unlocks
-again.
+Use **Lock** to lock the vault immediately. Adjust the idle lock time in settings. The master password opens it again.
 
-## The tray icon
+## Personal edition scope
 
-<StatusTag status="available" /> Available from version 0.10.0.
+The personal interface focuses on password records and WebDAV. Authenticator codes, QR migration, browser integration, password generation, import, export and backup tools are not offered in its navigation. Existing vault data is kept in its original format.
 
-While Lockra runs on a computer, its padlock sits in the tray: in the notification area on Windows,
-in the menu bar on macOS. Click it to bring the window up; right-click it for **Open Lockra**,
-**Quick search**, **Lock**, **Settings…**, **Check for updates…** and **Quit Lockra**. On Linux a
-click opens that menu. **Check for updates…** opens the update dialog, and checks at once unless an
-update is already under way. **Lock**, **Settings…** and **Check for updates…** are greyed out while
-Lockra is locked.
+## Run the Windows Electron app from source
 
-Closing the window quits Lockra, unless **Settings › Browser › Keep running after the window
-closes** is on: then the window hides and Lockra stays in the tray.
+From the repository root, build the Rust host and Electron app:
 
-## Starting at login
+```bash
+cargo build -p lockra-desktop --bin lockra-host --features host
+corepack pnpm --filter @lockra/desktop electron:build
+env -u ELECTRON_RUN_AS_NODE apps/desktop/node_modules/electron/dist/electron.exe apps/desktop
+```
 
-<StatusTag status="available" /> From version 0.13.0, **Settings › General › Start Lockra at login**
-starts Lockra when you sign in to the computer, so the browser extension and the quick search are
-ready. It is the system's own entry, for you alone: a value under
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows (Task Manager's startup apps list it),
-a LaunchAgent in `~/Library/LaunchAgents` on macOS (**System Settings › General › Login Items**
-lists it), an autostart entry in `~/.config/autostart` on Linux. Turned off in Task Manager or in
-the desktop's startup applications, the switch reads as off too; turned off under macOS's Login
-Items, Lockra no longer starts, though the switch stays on. With **Settings › Browser › Keep
-running after the window closes** on, Lockra started at login stays in the tray and opens no window;
-otherwise it opens the window. Each start writes an entry that is on again, so it follows Lockra
-when the program moves (an AppImage, say).
+These commands use Bash. `ELECTRON_RUN_AS_NODE` must be unset so Electron starts the desktop window. For an isolated trial, set `LOCKRA_DATA_DIR` and `LOCKRA_CONFIG_DIR` to separate test directories before starting; use the same directories after restarting to reopen the test vault. Do not point a trial at your normal vault.

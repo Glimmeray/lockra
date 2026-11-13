@@ -1,14 +1,3 @@
-// Joining a sync space on the phone: the invitation another device shows, scanned with the camera
-// (its text goes from the camera to the core and never through here) or pasted (a sealed one with
-// its code), which hands the space over; or a recovery with the storage and the recovery key typed
-// in. An invitation needs this phone's own master password alone: on the welcome screen
-// (`newVault`) a new one, typed twice; with a vault, the vault's. A recovery opens the space with
-// the master password of a device in it: on the welcome screen it becomes this phone's; with a
-// vault, its own is tried first, and only when the space's devices use another one does the form
-// ask for that too. An invitation without storage (a space in a computer's cloud drive folder)
-// asks for the storage this phone reaches the same folder at, such as its WebDAV. With a vault
-// whose fingerprint is on, an invitation may take the fingerprint for the vault's password: this
-// phone's keyring is then sealed under its password at the next unlock with it (the core).
 import {
   type JoinSource,
   emptyStorageForm,
@@ -31,10 +20,9 @@ import {
   useT,
 } from "@lockra/ui";
 import { type SubmitEvent, useState } from "react";
-import { overPhoneScreen } from "../app/phone-screen";
-import { shown, useFingerprint } from "../app/presence";
+import { shown } from "../app/presence";
 
-type Mode = "scan" | "invite" | "key";
+type Mode = "invite" | "key";
 
 export function JoinSync({
   newVault = false,
@@ -45,7 +33,7 @@ export function JoinSync({
 }) {
   const t = useT();
   const { backend } = useBackend();
-  const [mode, setMode] = useState<Mode>("scan");
+  const [mode, setMode] = useState<Mode>("invite");
   const [invite, setInvite] = useState("");
   const [code, setCode] = useState("");
   // The core said this vault's password opens nothing in the space: the space's is asked for.
@@ -59,25 +47,20 @@ export function JoinSync({
   const [spacePassword, setSpacePassword] = useState("");
   const [deviceName, setDeviceName] = useState(() => t("sync.platformDevice.android"));
   const submit = useSubmit();
-  const fingerprint = useFingerprint();
-  // An invitation to this unlocked vault: its fingerprint may stand in for its password.
-  const byFingerprint = !newVault && mode !== "key" && fingerprint !== null;
   const sealed = mode === "invite" && isSealedInvite(invite);
   const withStorage = mode === "key" || askStorage;
   const sourceReady =
-    (mode === "scan" ||
-      (mode === "invite"
-        ? invite.trim() !== "" && (!sealed || code.trim() !== "")
-        : syncKey.trim() !== "")) &&
+    (mode === "invite"
+      ? invite.trim() !== "" && (!sealed || code.trim() !== "")
+      : syncKey.trim() !== "") &&
     (!withStorage || storageComplete(storage));
   const ownStorage = askStorage ? storageConfig(storage) : undefined;
   // A new vault's own password, typed twice: an invitation asks no other.
   const choosing = newVault && mode !== "key";
   const mismatch = choosing && repeat !== "" && repeat !== password;
   const ready =
-    sourceReady && (password !== "" || byFingerprint) && (!choosing || repeat === password);
-  // Left empty, the fingerprint: no password goes, the core asks for the check.
-  const proof = password === "" ? { reason: t("sync.join.reason") } : { password };
+    sourceReady && password !== "" && (!choosing || repeat === password);
+  const proof = { password };
   // A recovery whose space's devices use another password asks for it too.
   const showSpace = !newVault && askSpace && mode === "key";
   const space_password = showSpace && spacePassword !== "" ? spacePassword : undefined;
@@ -104,29 +87,9 @@ export function JoinSync({
       throw failure;
     }
   };
-  const scan = async () => {
-    const joined = await submit.run(() =>
-      watch(() =>
-        overPhoneScreen(() =>
-          backend.scanJoin(
-            { prompt: t("mobile.sync.scanPrompt"), cancel: t("common.cancel") },
-            { ...proof, deviceName, spacePassword: space_password, storage: ownStorage },
-          ),
-        ),
-      ),
-    );
-    // Left without a code, nothing was tried: the passwords stay.
-    if (joined === false) return;
-    forget();
-    if (joined === true) onJoined?.();
-  };
   const onSubmit = async (event: SubmitEvent) => {
     event.preventDefault();
     if (!ready) return;
-    if (mode === "scan") {
-      await scan();
-      return;
-    }
     const source: JoinSource =
       mode === "invite"
         ? {
@@ -161,13 +124,11 @@ export function JoinSync({
         value={mode}
         onChange={setMode}
         options={[
-          { value: "scan", label: t("mobile.sync.fromScan") },
           { value: "invite", label: t("sync.join.fromInvite") },
           { value: "key", label: t("sync.join.fromKey") },
         ]}
         className="self-start"
       />
-      {mode === "scan" && <p className="text-[14px] text-fg-muted">{t("mobile.sync.scanHint")}</p>}
       {mode === "invite" && (
         <>
           <Textarea
@@ -224,6 +185,7 @@ export function JoinSync({
             size="lg"
             form={storage}
             onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
+            webdavOnly
           />
         </div>
       )}
@@ -266,11 +228,6 @@ export function JoinSync({
         />
       )}
       {newVault && <p className="text-[13px] text-fg-muted">{t("mobile.sync.newVault")}</p>}
-      {byFingerprint && (
-        <p className="text-[13px] text-fg-muted" data-testid="sync-join-fingerprint">
-          {t("sync.join.biometricHint")}
-        </p>
-      )}
       {showSpace && (
         <PasswordField
           size="lg"
@@ -290,10 +247,10 @@ export function JoinSync({
         variant="primary"
         size="lg"
         type="submit"
-        icon={mode === "scan" ? "scan" : "link"}
+        icon="link"
         loading={submit.busy}
         disabled={!ready}>
-        {t(mode === "scan" ? "mobile.sync.scan" : "sync.join.submit")}
+        {t("sync.join.submit")}
       </Button>
     </form>
   );

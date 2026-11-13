@@ -1,6 +1,4 @@
-// Set up sync from this phone: a new space on a Lockra relay or storage of the user's own (an
-// S3-compatible bucket or a WebDAV folder). Made, the page goes back to Settings › Sync, which
-// reminds of the space's recovery key until it is saved.
+// Create a WebDAV sync space and return to its recovery-key reminder.
 import { emptyStorageForm, errorText, storageComplete, storageConfig } from "@lockra/shared";
 import {
   Button,

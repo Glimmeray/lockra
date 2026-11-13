@@ -2,7 +2,6 @@
 // on top. Every page opened adds a history entry that records how deep it is, so the phone's back
 // gesture (the shell goes back in the webview's history) and the page's own back button close the
 // top page the same way, and going back several entries at once closes as many pages.
-import type { ExportStarted } from "@lockra/shared";
 import {
   type ReactNode,
   createContext,
@@ -15,26 +14,15 @@ import {
 } from "react";
 
 export type Route =
-  | { name: "add" }
-  | { name: "manual" }
-  | { name: "preview" }
   | { name: "settings" }
   | { name: "password" }
-  | { name: "backup" }
-  | { name: "restore" }
-  | { name: "export" }
-  | { name: "exportView"; started: ExportStarted }
   | { name: "sync" }
   | { name: "syncSetup" }
   /** The new space's key, with the password it was made with: saving the key uses it, and it
    *  goes with the page. */
   | { name: "syncKey" }
   | { name: "syncJoin" }
-  | { name: "syncInvite" }
   | { name: "syncStorage" }
-  | { name: "account"; id: string }
-  | { name: "edit"; id: string }
-  | { name: "reveal"; id: string }
   // Password management: the list (over the codes, the dock's 密码), a login, its form (a new
   // login without `id`, named `title` from a search that found nothing) and its password.
   | { name: "logins" }

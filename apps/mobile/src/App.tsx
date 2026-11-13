@@ -1,6 +1,3 @@
-// The phone's app: one screen for each state of the vault (none yet, locked, unlocked; the
-// unlocked vault's pages go over the codes, app/nav.tsx), the core's notices as toasts, and a
-// vault that locks as the app leaves the screen.
 import { type Backend, resolveLocale } from "@lockra/shared";
 import {
   BackendProvider,
@@ -18,29 +15,13 @@ import { useEffect, useRef } from "react";
 import { NavProvider, useNav } from "./app/nav";
 import { phoneScreenOpen } from "./app/phone-screen";
 import { VerifyProvider } from "./app/verify";
-import {
-  FingerprintChoiceProvider,
-  FingerprintOnboarding,
-} from "./components/FingerprintOnboarding";
-import { Account } from "./screens/Account";
-import { Add } from "./screens/Add";
-import { Backup } from "./screens/Backup";
-import { Codes } from "./screens/Codes";
-import { Edit } from "./screens/Edit";
-import { Export } from "./screens/Export";
-import { ExportView } from "./screens/ExportView";
 import { Login } from "./screens/Login";
 import { LoginEdit } from "./screens/LoginEdit";
 import { LoginReveal } from "./screens/LoginReveal";
 import { Logins } from "./screens/Logins";
-import { Manual } from "./screens/Manual";
 import { Password } from "./screens/Password";
-import { Preview } from "./screens/Preview";
-import { Restore } from "./screens/Restore";
-import { Reveal } from "./screens/Reveal";
 import { Settings } from "./screens/Settings";
 import { Sync } from "./screens/Sync";
-import { SyncInvite } from "./screens/SyncInvite";
 import { SyncJoin } from "./screens/SyncJoin";
 import { SyncKey } from "./screens/SyncKey";
 import { SyncSetup } from "./screens/SyncSetup";
@@ -69,10 +50,7 @@ function Root() {
       <ToasterProvider store={toasts}>
         <NoticeBridge />
         <LockWhenLeaving />
-        <FingerprintChoiceProvider>
-          <Screen />
-          <FingerprintOnboarding />
-        </FingerprintChoiceProvider>
+        <Screen />
         <ToastViewport toasts={toasts.toasts} onDismiss={toasts.dismiss} />
       </ToasterProvider>
     </I18nProvider>
@@ -95,54 +73,15 @@ function Screen() {
 
 /** The codes, or the page on top of them. */
 function Pages() {
-  const { route, home, replace, popTo } = useNav();
-  const { backend } = useBackend();
-  const { entries, import: pending, restore, sync } = useUiState();
+  const { route, home, popTo } = useNav();
+  const { sync } = useUiState();
   const items = useItems();
-  // Leaving the import preview or the restore before they are done (their buttons, the back
-  // gesture) ends them.
-  const last = useRef(route);
-  useEffect(() => {
-    const was = last.current;
-    last.current = route;
-    if (was?.name === route?.name) return;
-    if (was?.name === "preview" && pending !== null)
-      void backend.dispatch({ command: "import_cancel" }).catch(() => undefined);
-    if (was?.name === "restore" && restore !== null && route?.name !== "preview")
-      void backend.dispatch({ command: "restore_cancel" }).catch(() => undefined);
-    // An export's codes go with their page: the session closes however the page is left.
-    if (was?.name === "exportView")
-      void backend
-        .dispatch({ command: "export_close", session: was.started.session })
-        .catch(() => undefined);
-  }, [route, pending, restore, backend]);
-  const id =
-    route?.name === "account" || route?.name === "edit" || route?.name === "reveal"
-      ? route.id
-      : undefined;
-  const entry = id === undefined ? undefined : entries.find((e) => e.id === id);
-  // A login's pages: the login is among the logins once they have come (`items_list`).
   const itemId =
     route?.name === "login" || route?.name === "loginReveal" || route?.name === "loginEdit"
       ? route.id
       : undefined;
   const item = itemId === undefined ? undefined : items?.find((i) => i.id === itemId);
-  // What the top page shows: the account, the import, the backup being restored, the sync space
-  // whose storage changes.
-  const present =
-    route?.name === "preview"
-      ? pending !== null
-      : route?.name === "restore"
-        ? restore !== null
-        : route?.name === "syncStorage"
-          ? sync.space !== null
-          : itemId !== undefined
-            ? item !== undefined
-            : id === undefined || entry !== undefined;
-  // Once that was there and is gone (the account deleted, replaced by an import or merged away by a
-  // sync; the import or the restore done), the page closes: a merged restore goes on to the import
-  // preview, the rest back to the codes. Before it has been there, its state is still on the way
-  // (the command's answer and the state event come by different routes).
+  const present = route?.name === "syncStorage" ? sync.space !== null : itemId === undefined || item !== undefined;
   const seen = useRef<typeof route>(undefined);
   useEffect(() => {
     if (route === undefined) return;
@@ -151,32 +90,16 @@ function Pages() {
       return;
     }
     if (seen.current !== route) return;
-    if (route.name === "restore" && pending !== null) replace({ name: "preview" });
-    // A login gone (deleted here or on another device): back to the logins.
-    else if (itemId !== undefined) popTo("logins");
+    if (itemId !== undefined) popTo("logins");
     else home();
-  }, [route, present, pending, home, replace, popTo, itemId]);
+  }, [route, present, home, popTo, itemId]);
   switch (route?.name) {
     case undefined:
-      return <Codes />;
-    case "add":
-      return <Add />;
-    case "manual":
-      return <Manual />;
-    case "preview":
-      return pending ? <Preview view={pending} /> : null;
+      return <Logins />;
     case "settings":
       return <Settings />;
     case "password":
       return <Password />;
-    case "backup":
-      return <Backup />;
-    case "restore":
-      return restore ? <Restore restore={restore} /> : null;
-    case "export":
-      return <Export />;
-    case "exportView":
-      return <ExportView started={route.started} />;
     case "sync":
       return <Sync />;
     case "syncSetup":
@@ -185,16 +108,8 @@ function Pages() {
       return <SyncKey />;
     case "syncJoin":
       return <SyncJoin />;
-    case "syncInvite":
-      return <SyncInvite />;
     case "syncStorage":
       return sync.space ? <SyncStorage space={sync.space} /> : null;
-    case "account":
-      return entry ? <Account entry={entry} /> : null;
-    case "edit":
-      return entry ? <Edit entry={entry} /> : null;
-    case "reveal":
-      return entry ? <Reveal entry={entry} /> : null;
     case "logins":
       return <Logins />;
     case "login":

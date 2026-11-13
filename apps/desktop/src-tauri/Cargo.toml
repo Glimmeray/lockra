@@ -15,6 +15,15 @@ workspace = true
 name = "lockra_desktop_lib"
 crate-type = ["rlib"]
 
+[[bin]]
+name = "lockra-host"
+path = "src/bin/lockra-host.rs"
+required-features = ["host"]
+
+[features]
+default = []
+host = []
+
 [build-dependencies]
 # The version of the extension the build carries, checked against the release's (build.rs).
 serde_json.workspace = true
@@ -27,9 +36,10 @@ arboard.workspace = true
 # The pipe's name is a hash of the config folder (src/browser/socket.rs).
 data-encoding.workspace = true
 # Host mode finds the app's folders before any Tauri context, as Tauri does (src/browser.rs).
-dirs = "=6.0.0"
 keyring.workspace = true
 lockra-browser.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util", "rt-multi-thread", "macros", "sync"] }
+dirs = "=6.0.0"
 lockra-bridge.workspace = true
 lockra-core.workspace = true
 # The sync storage, opened only for a space the user set up (src/sync.rs, docs/security.md).
@@ -59,7 +69,6 @@ tauri-plugin-updater = { version = "=2.12.0", default-features = false, features
 sys-locale = "=0.3.2"
 thiserror.workspace = true
 # Host mode's stdio (src/browser/host.rs).
-tokio = { workspace = true, features = ["io-std"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true

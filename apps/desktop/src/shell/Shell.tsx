@@ -1,7 +1,6 @@
 import { syncSummary } from "@lockra/shared";
 import {
   CommandPalette,
-  Icon,
   IconButton,
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_WIDTH,
@@ -24,26 +23,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useActivityPing } from "../app/activity";
 import { useCommands } from "../app/commands";
 import { useDispatch } from "../app/dispatch";
-import { useFileDrag } from "../app/drag";
 import {
   type PageId,
   ShellStateProvider,
   isPageId,
-  passwordsPage,
   useShell,
 } from "../app/shell-state";
 import { useShortcuts } from "../app/shortcuts";
-import { BrowserRequests } from "../features/browser/BrowserRequests";
-import { EntryDialogs } from "../features/entries/EntryDialogs";
-import { ExportViewer } from "../features/export/ExportViewer";
 import { ItemDialogs } from "../features/items/ItemDialogs";
 import { VerifyProvider } from "../features/items/verify";
 import { UpdateBadge, UpdateDialog } from "../features/update/UpdateDialog";
-import { Backup } from "../pages/Backup";
-import { Codes } from "../pages/Codes";
-import { Export } from "../pages/Export";
-import { Generator } from "../pages/Generator";
-import { Import } from "../pages/Import";
 import { Passwords } from "../pages/Passwords";
 import { SettingsDialog } from "../pages/settings/SettingsDialog";
 import { WindowFrame } from "./WindowFrame";
@@ -67,23 +56,13 @@ function ShellLayout() {
   const shell = useShell();
   const dispatch = useDispatch();
   const now = useClock();
-  const dragging = useFileDrag();
-  const passwords = state.features.passwords;
   const logins = useItems();
-  // Without password management its pages (密码, 生成器) are not offered.
-  const page = passwordsPage(shell.page) && !passwords ? "codes" : shell.page;
+  const page = "passwords";
   const [collapsed, setCollapsed] = useState(
     () => globalThis.localStorage?.getItem(COLLAPSE_KEY) === "1",
   );
   useActivityPing(backend, true);
 
-  // A drop or a restore that fills the import preview takes the user there.
-  const importing = state.import !== null;
-  const wasImporting = useRef(importing);
-  useEffect(() => {
-    if (importing && !wasImporting.current) shell.navigate("import");
-    wasImporting.current = importing;
-  }, [importing, shell]);
 
   const lock = useCallback(() => {
     // The user's own lock: the lock screen does not ask for Touch ID until they come back.
@@ -93,17 +72,12 @@ function ShellLayout() {
   const handlers = useMemo(
     () => ({
       palette: () => shell.setPaletteOpen(true),
-      // Ctrl N adds what the page lists: a login on the passwords page, an account elsewhere.
-      add: () => shell.open(page === "passwords" ? { type: "item_new" } : { type: "add_manual" }),
-      // Ctrl G: the generator page.
-      generate: () => {
-        if (passwords) shell.navigate("generator");
-      },
+      add: () => shell.open({ type: "item_new" }),
       lock,
       settings: () => shell.open({ type: "settings", section: "general" }),
       search: shell.focusSearch,
     }),
-    [shell, lock, page, passwords],
+    [shell, lock],
   );
   useShortcuts(handlers, shell.overlay === null && !shell.paletteOpen);
 
@@ -113,11 +87,7 @@ function ShellLayout() {
   // it, and after a copy the window goes back where it was.
   const quick = useRef(false);
   const blocked = useRef(false);
-  const busy =
-    shell.overlay !== null ||
-    shell.updateOpen ||
-    state.browser.pairing.length > 0 ||
-    state.browser.confirms.length > 0;
+  const busy = shell.overlay !== null || shell.updateOpen;
   useEffect(() => {
     blocked.current = busy;
   }, [busy]);
@@ -168,64 +138,12 @@ function ShellLayout() {
       endQuick(false);
     }
   }, [setPaletteOpen, endQuick]);
-  // An extension's save prompt took a one-time code and the user chose 「关联验证码…」 there: the
-  // shell has brought the window up, and the passwords page shows the login with its code picker
-  // open (one open on another login gives way), never over a dialog (the window then shows what
-  // is open; the toast says what was asked).
-  const { navigate, selectItem, setCodePicker } = shell;
-  useEffect(
-    () =>
-      backend.on((event) => {
-        if (event.type !== "notice" || event.notice.type !== "browser_link_code_requested") return;
-        const login = event.notice.item_id;
-        if (blocked.current) return;
-        closePalette();
-        navigate("passwords");
-        selectItem(login);
-        setCodePicker(login);
-      }),
-    [backend, closePalette, navigate, selectItem, setCodePicker],
-  );
   const commands = useCommands(onCopy);
 
-  const groups: SidebarGroup[] = [
-    {
-      title: t("shell.group.vault"),
-      items: [
-        { id: "codes", label: t("shell.nav.codes"), icon: "key", count: state.entries.length },
-        ...(passwords
-          ? [
-              {
-                id: "passwords",
-                label: t("shell.nav.passwords"),
-                icon: "lock" as const,
-                count: logins?.length,
-              },
-            ]
-          : []),
-      ],
-    },
-    {
-      title: t("shell.group.transfer"),
-      items: [
-        {
-          id: "import",
-          label: t("shell.nav.import"),
-          icon: "download",
-          count: state.import?.candidates.length || undefined,
-        },
-        { id: "export", label: t("shell.nav.export"), icon: "upload" },
-      ],
-    },
-    {
-      title: t("shell.group.data"),
-      items: [
-        { id: "backup", label: t("shell.nav.backup"), icon: "archive" },
-        // Not a page: it opens Settings › 同步 (board A1 lists it with the data).
-        { id: "sync", label: t("shell.nav.sync"), icon: "cloud" },
-      ],
-    },
-  ];
+  const groups: SidebarGroup[] = [{
+    title: t("shell.group.vault"),
+    items: [{ id: "passwords", label: t("shell.nav.passwords"), icon: "lock", count: logins?.length }],
+  }];
   const themeChoice: ThemeChoice = state.settings.follow_system_theme
     ? "system"
     : state.settings.theme;
@@ -290,8 +208,7 @@ function ShellLayout() {
       }}>
       <Sidebar
         groups={groups}
-        // 生成器 is part of 密码: no row of its own, so 密码 stays the current one.
-        activeId={page === "generator" ? "passwords" : page}
+        activeId={page}
         onNavigate={(id) => {
           if (id === "sync") shell.open({ type: "settings", section: "sync" });
           else if (isPageId(id)) shell.navigate(id);
@@ -315,21 +232,8 @@ function ShellLayout() {
         right={<UpdateBadge onOpen={() => shell.setUpdateOpen(true)} />}>
         <main className="relative min-h-0 overflow-y-auto" data-testid="page-body">
           <div className="mx-auto w-full max-w-[1040px] px-6 pt-1 pb-8">
-            {page === "codes" && <Codes />}
-            {page === "passwords" && <Passwords />}
-            {page === "generator" && <Generator />}
-            {page === "import" && <Import dragging={dragging} />}
-            {page === "export" && <Export />}
-            {page === "backup" && <Backup />}
+            <Passwords />
           </div>
-          {dragging && page !== "import" && (
-            <div
-              className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-14 border border-dashed border-accent bg-accent-soft/80 text-[14px] font-medium text-accent-text"
-              data-testid="drop-overlay">
-              <Icon name="download" size={18} className="mr-2" />
-              {t("import.drop")}
-            </div>
-          )}
         </main>
       </WindowFrame>
       <CommandPalette
@@ -338,13 +242,9 @@ function ShellLayout() {
         onClose={closePalette}
         placeholder={t("ui.palette.placeholder")}
       />
-      <EntryDialogs />
       <ItemDialogs />
-      {shell.overlay?.type === "export" && <ExportViewer started={shell.overlay.started} />}
       {shell.overlay?.type === "settings" && <SettingsDialog section={shell.overlay.section} />}
       <UpdateDialog open={shell.updateOpen} onClose={() => shell.setUpdateOpen(false)} />
-      {/* Last: an extension's request comes up over anything open. */}
-      {state.browser.available && <BrowserRequests />}
     </div>
   );
 }

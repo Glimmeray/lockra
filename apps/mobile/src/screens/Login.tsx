@@ -8,7 +8,7 @@ import {
   type ItemView,
   type PastView,
   REVEAL_SECONDS,
-  entryLabel,
+  isAccountField,
   itemAccount,
   itemName,
 } from "@lockra/shared";
@@ -27,12 +27,11 @@ import {
   useDispatch,
   useLocale,
   useT,
-  useUiState,
 } from "@lockra/ui";
 import { useEffect, useState } from "react";
 import { useNav } from "../app/nav";
 import { useItemActions } from "../app/verify";
-import { DeleteLoginDialog, LoginCode, LoginSection } from "../components/LoginParts";
+import { DeleteLoginDialog, LoginSection } from "../components/LoginParts";
 import { LoginSheet } from "../components/LoginSheet";
 import { Page } from "../components/Page";
 
@@ -58,7 +57,6 @@ export function Login({ item }: { item: ItemView }) {
   const { backend } = useBackend();
   const dispatch = useDispatch();
   const actions = useItemActions();
-  const state = useUiState();
   const now = useClock();
   const [shown, setShown] = useState<Shown | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -97,10 +95,10 @@ export function Login({ item }: { item: ItemView }) {
       history: answer.history ?? current?.history,
     }));
   };
+  const accountField = item.fields.find((field) => isAccountField(field.label));
   const name = itemName(item);
-  const linked =
-    item.totp_entry === null ? undefined : state.entries.find((e) => e.id === item.totp_entry);
   const day = (ms: number) => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(ms);
+
   const conflict = item.conflicts[0];
   const other =
     conflict === undefined
@@ -209,6 +207,18 @@ export function Login({ item }: { item: ItemView }) {
           </Banner>
         )}
         <LoginSection title={t("passwords.detail.login")}>
+          {accountField?.value && (
+            <FieldRow
+              size="lg"
+              label={t("passwords.detail.account")}
+              actions={copyButton(
+                t("item.copy.account"),
+                () => void actions.copy(item, { type: "field", id: accountField.id }),
+                "login-copy-account",
+              )}>
+              {accountField.value}
+            </FieldRow>
+          )}
           {item.username !== "" && (
             <FieldRow
               size="lg"
@@ -256,21 +266,6 @@ export function Login({ item }: { item: ItemView }) {
               }>
               {DOTS}
             </FieldRow>
-          )}
-          {linked !== undefined && (
-            <div className="flex min-h-18 items-center gap-2 py-2.5" data-testid="login-code-row">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[12px] text-fg-subtle">
-                  {t("passwords.detail.code", { name: entryLabel(linked.issuer, linked.account) })}
-                </div>
-                <LoginCode entryId={linked.id} />
-              </div>
-              {copyButton(
-                t("item.copy.code"),
-                () => void actions.copy(item, { type: "totp" }),
-                "login-copy-code",
-              )}
-            </div>
           )}
         </LoginSection>
         {item.urls.length > 0 && (
@@ -361,14 +356,6 @@ export function Login({ item }: { item: ItemView }) {
               </span>
             </KeyValueRow>
           )}
-        </LoginSection>
-        <LoginSection title={t("passwords.detail.fill")}>
-          <KeyValueRow size="lg" label={t("passwords.detail.protection")}>
-            {t(`item.protection.${item.protection}`)}
-          </KeyValueRow>
-          <KeyValueRow size="lg" label={t("mobile.logins.autofill")}>
-            {t("mobile.logins.autofillDesktop")}
-          </KeyValueRow>
         </LoginSection>
         <LoginSection title={t("passwords.detail.record")}>
           <KeyValueRow size="lg" label={t("passwords.detail.history")}>

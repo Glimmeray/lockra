@@ -1,4 +1,4 @@
-import { MOCK_PASSWORD, MockBackend } from "@lockra/shared/mock";
+import { MockBackend } from "@lockra/shared/mock";
 import { screen, within } from "@testing-library/react";
 import { ready, renderApp } from "../test/render";
 
@@ -33,7 +33,7 @@ describe("Welcome", () => {
     await user.type(join.getByLabelText("为这台设备设置主密码"), "a password of its own");
     await user.type(join.getByLabelText("再输入一次"), "a password of its own");
     await user.click(join.getByRole("button", { name: "加入" }));
-    expect(await screen.findByTestId("page-codes")).toBeInTheDocument();
+    expect(await screen.findByTestId("page-passwords")).toBeInTheDocument();
     expect(backend.calls).toContainEqual({
       command: "sync_join",
       source: { type: "invite", text: "lockra-invite:1:abc" },
@@ -78,8 +78,7 @@ describe("Welcome", () => {
     await user.clear(create.getByLabelText("再输入一次"));
     await user.type(create.getByLabelText("再输入一次"), "short but long now");
     await user.click(submit);
-    expect(await screen.findByTestId("page-codes")).toBeInTheDocument();
-    expect(screen.getByText("还没有账号")).toBeInTheDocument();
+    expect(await screen.findByTestId("page-passwords")).toBeInTheDocument();
     expect(backend.calls).toContainEqual({
       command: "vault_create",
       password: "short but long now",
@@ -96,31 +95,7 @@ describe("Welcome", () => {
     expect(create.getByRole("button", { name: "创建保险库" })).toBeDisabled();
   });
 
-  it("restores a backup, whose password becomes the master password", async () => {
-    const { user } = renderApp({ backend: noVault() });
-    await ready();
-    const restore = within(screen.getByTestId("welcome-restore"));
-    await user.click(restore.getByRole("button", { name: "选择备份文件…" }));
-    expect(await restore.findByTestId("restore-file")).toHaveTextContent(
-      "lockra-auto-20260928-091500.lockrabackup · 创建于",
-    );
-    await user.type(restore.getByLabelText("备份密码"), "wrong password");
-    await user.click(restore.getByRole("button", { name: "恢复" }));
-    expect(await restore.findByText("密码错误")).toBeInTheDocument();
-    await user.type(restore.getByLabelText("备份密码"), MOCK_PASSWORD);
-    await user.click(restore.getByRole("button", { name: "恢复" }));
-    expect(await screen.findByTestId("page-codes")).toBeInTheDocument();
-    expect(screen.getAllByTestId("entry-row")).toHaveLength(3);
-    expect(await screen.findByText("已恢复，共 3 个账号")).toBeInTheDocument();
-  });
+  ;
 
-  it("puts a chosen backup back", async () => {
-    const { user, backend } = renderApp({ backend: noVault() });
-    await ready();
-    const restore = within(screen.getByTestId("welcome-restore"));
-    await user.click(restore.getByRole("button", { name: "选择备份文件…" }));
-    await user.click(await restore.findByRole("button", { name: "取消" }));
-    expect(await restore.findByRole("button", { name: "选择备份文件…" })).toBeInTheDocument();
-    expect(backend.calls).toContainEqual({ command: "restore_cancel" });
-  });
+  ;
 });

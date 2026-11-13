@@ -3020,6 +3020,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lockra-android-core"
+version = "0.0.0"
+dependencies = [
+ "jni 0.21.1",
+ "lockra-bridge",
+ "lockra-core",
+ "lockra-remote",
+ "lockra-vault",
+ "parking_lot",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
 name = "lockra-autofill"
 version = "0.0.0"
 dependencies = [

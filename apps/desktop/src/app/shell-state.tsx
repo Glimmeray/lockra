@@ -59,7 +59,7 @@ const ShellContext = createContext<ShellState | undefined>(undefined);
 
 export function ShellStateProvider({
   children,
-  initialPage = "codes",
+  initialPage = "passwords",
 }: {
   children: ReactNode;
   initialPage?: PageId;
@@ -90,8 +90,7 @@ export function ShellStateProvider({
     setUpdateOpenState(next);
   }, []);
   const focusSearch = useCallback(() => {
-    // The passwords page has a search of its own; any other page goes to the codes'.
-    setPage((current) => (current === "passwords" ? current : "codes"));
+    setPage("passwords");
     setSearchFocus((n) => n + 1);
   }, []);
   const value = useMemo(

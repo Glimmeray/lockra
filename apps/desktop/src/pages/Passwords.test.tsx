@@ -2,7 +2,6 @@ import {
   MOCK_PASSWORD,
   MockBackend,
   type MockOptions,
-  mockItemView,
   sampleEntries,
   sampleItems,
 } from "@lockra/shared/mock";
@@ -56,16 +55,6 @@ function lastCall(backend: MockBackend, command: string) {
 }
 
 describe("Passwords", () => {
-  it("is offered only where password management is", async () => {
-    const { user } = renderApp();
-    await ready();
-    const nav = within(screen.getByRole("navigation", { name: "主导航" }));
-    expect(nav.queryByRole("button", { name: /^密码/ })).toBeNull();
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = within(await screen.findByRole("dialog", { name: "命令菜单" }));
-    expect(palette.queryByText("密码")).toBeNull();
-  });
-
   it("lists the logins in their groups, with the facts, the filters and the tags (board 01)", async () => {
     const { user } = renderPasswords();
     const page = await openPage(user);
@@ -78,12 +67,12 @@ describe("Passwords", () => {
     expect(names().slice(4, 9)).toEqual(["GitHub", "AWS 控制台", "Cloudflare", "Figma", "Notion"]);
     expect(within(row("GitHub")).getByTestId("row-favorite-mark")).toBeInTheDocument();
     expect(within(row("招商银行")).getByTestId("row-protected")).toBeInTheDocument();
-    expect(row("GitHub")).toHaveTextContent("验证码");
+    expect(row("GitHub")).not.toHaveTextContent("验证码");
     expect(row("V2EX")).toHaveTextContent("冲突");
 
     const chips = within(page.getByTestId("passwords-chips"));
     await user.click(chips.getByRole("radio", { name: "收藏 3" }));
-    expect(names()).toEqual(["GitHub", "Google", "招商银行"]);
+    expect(names()).toEqual(["招商银行", "GitHub", "Google"]);
     expect(screen.queryAllByTestId("passwords-section")).toHaveLength(0);
     await user.click(chips.getByRole("radio", { name: /^全部/ }));
 
@@ -119,7 +108,6 @@ describe("Passwords", () => {
     expect(row("GitHub")).toHaveAttribute("aria-selected", "true");
     expect(detail().getByRole("heading", { level: 2, name: "GitHub" })).toBeInTheDocument();
     expect(detail().getByText("octocat")).toBeInTheDocument();
-    expect(detail().getByTestId("detail-code")).toHaveTextContent("关联「GitHub: octocat」");
     expect(detail().getByText("https://github.com/login")).toBeInTheDocument();
     expect(detail().getByText("2 条")).toBeInTheDocument();
     await user.keyboard("{ArrowDown}");
@@ -130,124 +118,6 @@ describe("Passwords", () => {
     expect(within(row("GitHub")).getByTestId("row-copied")).toHaveTextContent("已复制密码");
     await user.click(within(row("Figma")).getByTestId("row-copy-username"));
     expect(lastCall(backend, "item_copy")).toMatchObject({ part: { type: "email" } });
-  });
-
-  it("links a login's code from its detail, changes it and unlinks it, without the edit dialog", async () => {
-    const { user, backend } = renderPasswords();
-    await openPage(user);
-    await user.click(row("Figma"));
-    expect(detail().queryByTestId("detail-code")).not.toBeInTheDocument();
-    expect(detail().getByTestId("detail-no-code")).toHaveTextContent("未关联验证码");
-    await user.click(detail().getByTestId("detail-code-link"));
-    let picker = within(await screen.findByTestId("item-form-code-picker"));
-    await user.click(picker.getAllByTestId("item-form-code-option")[0] as HTMLElement);
-    const linked = lastCall(backend, "item_update");
-    expect(linked).toMatchObject({ patch: { totp_entry: expect.any(String) } });
-    expect(await detail().findByTestId("detail-code")).toBeInTheDocument();
-    expect(screen.queryByTestId("item-form-code-picker")).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: /编辑/ })).not.toBeInTheDocument();
-    // Another account, from the row itself.
-    await user.click(detail().getByRole("button", { name: "更换验证码" }));
-    picker = within(await screen.findByTestId("item-form-code-picker"));
-    await user.click(picker.getAllByTestId("item-form-code-option")[1] as HTMLElement);
-    const changed = lastCall(backend, "item_update");
-    expect(changed).toMatchObject({ patch: { totp_entry: expect.any(String) } });
-    expect(changed).not.toEqual(linked);
-    // Unlinked.
-    await user.click(detail().getByRole("button", { name: "取消关联验证码" }));
-    expect(lastCall(backend, "item_update")).toMatchObject({ patch: { totp_entry: null } });
-    expect(await detail().findByTestId("detail-code-link")).toBeInTheDocument();
-  });
-
-  it("offers no code to link or unlink on a login of a later Lockra", async () => {
-    const entries = sampleEntries();
-    const github = entries.find((e) => e.view.issuer === "GitHub")?.view.id ?? null;
-    const { user } = renderPasswords({
-      entries,
-      items: [
-        { view: mockItemView("Linked", { read_only: true, totp_entry: github }) },
-        { view: mockItemView("Unlinked", { read_only: true }) },
-      ],
-    });
-    await openPage(user);
-    await user.click(row("Linked"));
-    expect(detail().getByTestId("detail-copy-code")).toBeInTheDocument();
-    expect(detail().queryByTestId("detail-code-change")).not.toBeInTheDocument();
-    expect(detail().queryByTestId("detail-code-unlink")).not.toBeInTheDocument();
-    await user.click(row("Unlinked"));
-    expect(detail().queryByTestId("detail-no-code")).not.toBeInTheDocument();
-  });
-
-  it("opens a login's code picker from any page when an extension asks to link a code", async () => {
-    // 2026-10-20: the extension's save prompt took a one-time code (NDKEY's ADFS asks for it in a
-    // password field) and offers 「关联验证码…」. The account is picked here, never in the browser.
-    const entries = sampleEntries();
-    const items = sampleItems(entries);
-    const id = (title: string) => items.find((i) => i.view.title === title)?.view.id ?? "";
-    const { user, backend } = renderPasswords({ entries, items });
-    await ready();
-    expect(screen.getByTestId("page-codes")).toBeInTheDocument();
-    act(() => backend.simulateLinkCodeRequest(id("Figma"), "chrome"));
-    expect(await screen.findByText("Chrome 请求为「Figma」关联验证码")).toBeInTheDocument();
-    const picker = await screen.findByRole("dialog", { name: "关联验证码" });
-    expect(screen.getByTestId("page-passwords")).toBeInTheDocument();
-    expect(row("Figma")).toHaveAttribute("aria-selected", "true");
-    expect(detail().getByRole("heading", { level: 2, name: "Figma" })).toBeInTheDocument();
-    await user.click(within(picker).getAllByTestId("item-form-code-option")[0] as HTMLElement);
-    expect(lastCall(backend, "item_update")).toMatchObject({
-      id: id("Figma"),
-      patch: { totp_entry: expect.any(String) },
-    });
-    expect(await detail().findByTestId("detail-code")).toBeInTheDocument();
-    expect(screen.queryByTestId("item-form-code-picker")).not.toBeInTheDocument();
-    // A login linked already opens it the same way: the user changes its code there, or not.
-    const updates = () => backend.calls.filter((c) => c.command === "item_update").length;
-    const before = updates();
-    act(() => backend.simulateLinkCodeRequest(id("GitHub"), "chrome"));
-    const again = await screen.findByRole("dialog", { name: "关联验证码" });
-    expect(detail().getByRole("heading", { level: 2, name: "GitHub" })).toBeInTheDocument();
-    await user.click(within(again).getByRole("button", { name: "取消" }));
-    expect(screen.queryByTestId("item-form-code-picker")).not.toBeInTheDocument();
-    expect(updates()).toBe(before);
-    // Once: the login shown again later opens no picker by itself.
-    await user.click(row("Figma"));
-    await user.click(row("GitHub"));
-    expect(detail().getByRole("heading", { level: 2, name: "GitHub" })).toBeInTheDocument();
-    expect(screen.queryByTestId("item-form-code-picker")).not.toBeInTheDocument();
-  });
-
-  it("opens no code picker over a dialog the user has open, but over another login's picker", async () => {
-    const entries = sampleEntries();
-    const items = sampleItems(entries);
-    const id = (title: string) => items.find((i) => i.view.title === title)?.view.id ?? "";
-    const { user, backend } = renderPasswords({ entries, items });
-    await ready();
-    await user.keyboard("{Control>}n{/Control}");
-    const adding = await screen.findByRole("dialog", { name: "手动添加账号" });
-    act(() => backend.simulateLinkCodeRequest(id("Figma"), "chrome"));
-    // The toast says what was asked; the dialog stays as it is.
-    expect(await screen.findByText("Chrome 请求为「Figma」关联验证码")).toBeInTheDocument();
-    expect(screen.queryByTestId("item-form-code-picker")).toBeNull();
-    expect(screen.queryByTestId("page-passwords")).toBeNull();
-    expect(adding).toBeInTheDocument();
-    // A code picker open on another login gives way: the request is what the user just did.
-    await user.keyboard("{Escape}");
-    await openPage(user);
-    await user.click(row("Figma"));
-    await user.click(detail().getByTestId("detail-code-link"));
-    await screen.findByTestId("item-form-code-picker");
-    act(() => backend.simulateLinkCodeRequest(id("GitHub"), "chrome"));
-    expect(await screen.findByText("Chrome 请求为「GitHub」关联验证码")).toBeInTheDocument();
-    expect(await detail().findByRole("heading", { level: 2, name: "GitHub" })).toBeInTheDocument();
-    expect(await screen.findAllByTestId("item-form-code-picker")).toHaveLength(1);
-    // It goes with its pane: another page closes it, and coming back opens none.
-    await user.keyboard("{Control>}k{/Control}");
-    await screen.findByRole("dialog", { name: "命令菜单" });
-    await user.keyboard("备份{Enter}");
-    expect(await screen.findByTestId("page-backup")).toBeInTheDocument();
-    await openPage(user);
-    expect(detail().getByRole("heading", { level: 2, name: "GitHub" })).toBeInTheDocument();
-    expect(screen.queryByTestId("item-form-code-picker")).not.toBeInTheDocument();
   });
 
   it("shows the notes and hidden fields on request and hides them after two minutes", async () => {
@@ -313,55 +183,6 @@ describe("Passwords", () => {
     expect(backend.calls.at(-1)).toEqual({ command: "secret_view_closed" });
   });
 
-  it("adds a login with a generated password and selects it (boards 06, 09)", async () => {
-    const { user, backend } = renderPasswords();
-    await openPage(user);
-    await user.keyboard("{Control>}n{/Control}");
-    const dialog = screen.getByRole("dialog", { name: "新建登录项" });
-    const form = within(dialog);
-    expect(form.getByTestId("item-form-save")).toBeDisabled();
-    await user.type(form.getByTestId("item-form-title"), "Example");
-    await user.type(form.getByTestId("item-form-username"), "me");
-    await user.type(form.getByRole("textbox", { name: "网站" }), "not a url");
-    await user.click(form.getByTestId("item-form-save"));
-    expect(form.getByTestId("item-form-errors")).toHaveTextContent("有 1 处需要修改");
-    expect(form.getByText("这不是一个网址")).toBeInTheDocument();
-    const site = form.getByRole("textbox", { name: "网站" });
-    expect(site).toHaveFocus();
-    await user.clear(site);
-    await user.type(site, "example.com");
-
-    await user.click(form.getByTestId("item-form-generate"));
-    const generator = within(screen.getByRole("dialog", { name: "生成密码" }));
-    const made = await generator.findByTestId("generator-password");
-    await vi.waitFor(() => expect(made.textContent).not.toBe("—"));
-    const password = made.textContent ?? "";
-    expect(lastCall(backend, "generator_generate")).toMatchObject({ domain: "example.com" });
-    await user.click(generator.getByTestId("generator-use"));
-    expect(form.getByTestId("item-form-password")).toHaveValue(password);
-
-    await user.click(form.getByTestId("item-form-add-field"));
-    const field = within(form.getByTestId("item-form-field"));
-    await user.type(field.getByRole("textbox", { name: "名称" }), "PIN");
-    await user.click(field.getByRole("radio", { name: "隐藏" }));
-    await user.type(field.getByLabelText("值"), "1234");
-    await user.click(form.getByRole("radio", { name: /填充前验证/ }));
-    await user.click(form.getByTestId("item-form-save"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(lastCall(backend, "item_add")).toMatchObject({
-      draft: {
-        title: "Example",
-        username: "me",
-        password: { type: "generated" },
-        urls: [{ url: "example.com", matching: "domain" }],
-        protection: "confirm",
-        fields: [{ label: "PIN", value: { type: "set", value: "1234" }, hidden: true }],
-      },
-    });
-    expect(row("Example")).toHaveAttribute("aria-selected", "true");
-    expect(detail().getByRole("heading", { level: 2, name: "Example" })).toBeInTheDocument();
-  });
-
   it("edits only what changed, keeps the secrets it did not show, and deletes after confirming", async () => {
     const { user, backend } = renderPasswords();
     await openPage(user);
@@ -370,7 +191,6 @@ describe("Passwords", () => {
     let form = within(screen.getByRole("dialog", { name: "编辑登录项" }));
     expect(form.getByTestId("item-form-password")).toHaveValue("");
     expect(form.getByTestId("item-form-password")).toHaveAttribute("placeholder", "（不变）");
-    expect(form.getByTestId("item-form-code")).toHaveTextContent("GitHub");
     const title = form.getByTestId("item-form-title");
     await user.clear(title);
     await user.type(title, "GitHub 公司");
@@ -381,10 +201,10 @@ describe("Passwords", () => {
     expect(form.getByTestId("item-form-notes")).toHaveValue(
       "公司组织 acme-corp 的管理员。\n恢复码打印件在抽屉里。",
     );
-    await user.click(form.getByTestId("item-form-code-unlink"));
     await user.click(form.getByTestId("item-form-save"));
     const patch = lastCall(backend, "item_update");
-    expect(patch).toMatchObject({ patch: { title: "GitHub 公司", totp_entry: null } });
+    expect(patch).toMatchObject({ patch: { title: "GitHub 公司" } });
+    expect(patch).not.toHaveProperty("patch.totp_entry");
     expect(patch).not.toHaveProperty("patch.password");
     expect(patch).toHaveProperty("patch.notes", {
       type: "set",
@@ -496,71 +316,6 @@ describe("Passwords", () => {
     expect(await screen.findByText("已把「Notion」移出分组")).toBeInTheDocument();
   });
 
-  it("links a code made on the spot: a pasted link, a key typed in, a QR code (board 07-c)", async () => {
-    const { user, backend } = renderPasswords();
-    await openPage(user);
-    await user.click(row("Notion"));
-    await user.click(detail().getByTestId("item-edit"));
-    const form = within(screen.getByRole("dialog", { name: "编辑登录项" }));
-    const create = async (name: string) => {
-      await user.click(
-        form.queryByTestId("item-form-code-link") ?? form.getByRole("button", { name: "更换…" }),
-      );
-      await user.click(
-        within(screen.getByTestId("item-form-code-picker")).getByRole("button", { name }),
-      );
-    };
-    // A link pasted.
-    await create("粘贴 otpauth 链接…");
-    const link = within(screen.getByRole("dialog", { name: "粘贴 otpauth 链接" }));
-    await user.type(
-      link.getByRole("textbox", { name: "otpauth 链接" }),
-      "otpauth://totp/Notion:alex?secret=MFRGGZDFMZTWQ2LK&issuer=Notion",
-    );
-    await user.click(link.getByRole("button", { name: "添加" }));
-    expect(form.getByTestId("item-form-code")).toHaveTextContent("Notion");
-    expect(screen.queryByTestId("item-form-code-picker")).toBeNull();
-    // A key typed in, in its place.
-    await create("手动输入密钥…");
-    const manual = within(screen.getByRole("dialog", { name: "手动添加账号" }));
-    await user.type(manual.getByRole("textbox", { name: "服务名称" }), "Notion 备用");
-    await user.type(manual.getByLabelText("密钥"), "JBSWY3DPEHPK3PXQ");
-    await user.click(manual.getByRole("button", { name: "添加" }));
-    expect(form.getByTestId("item-form-code")).toHaveTextContent("Notion 备用");
-    // A QR code: a screenshot of it on the clipboard.
-    backend.setClipboard("otpauth://totp/Scan:me?secret=GEZDGNBVGY3TQOJR&issuer=Scan");
-    await create("扫描二维码…");
-    let scan = within(screen.getByRole("dialog", { name: "扫描二维码" }));
-    await user.click(scan.getByRole("button", { name: "读取剪贴板" }));
-    expect(form.getByTestId("item-form-code")).toHaveTextContent("Scan");
-    const scanned = (await backend.getState()).entries.find((e) => e.issuer === "Scan");
-    // An image of several accounts: said, nothing linked; cancelled, the picker again.
-    backend.setImagePick("otpauth://totp/A:a?secret=GEZDGNBV\notpauth://totp/B:b?secret=MFRGGZDF");
-    await create("扫描二维码…");
-    scan = within(screen.getByRole("dialog", { name: "扫描二维码" }));
-    await user.click(scan.getByRole("button", { name: "选择图片…" }));
-    expect(scan.getByRole("alert")).toHaveTextContent("这里有不止一个账号");
-    await user.click(scan.getByRole("button", { name: "取消" }));
-    expect(screen.getByTestId("item-form-code-picker")).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    await vi.waitFor(() => expect(screen.queryByTestId("item-form-code-picker")).toBeNull());
-    await user.click(form.getByTestId("item-form-save"));
-    expect(lastCall(backend, "item_update")).toMatchObject({
-      patch: { totp_entry: scanned?.id },
-    });
-  });
-
-  it("links a code even before there is any account", async () => {
-    const { user } = renderPasswords({ phase: "unlocked", entries: [], items: [] });
-    await openPage(user);
-    await user.keyboard("{Control>}n{/Control}");
-    const form = within(screen.getByRole("dialog", { name: "新建登录项" }));
-    await user.click(form.getByTestId("item-form-code-link"));
-    const picker = within(screen.getByTestId("item-form-code-picker"));
-    expect(picker.getByText("没有匹配的验证码账号")).toBeInTheDocument();
-    expect(picker.getByRole("button", { name: "扫描二维码…" })).toBeInTheDocument();
-  });
-
   it("opens a login's menu with a right click", async () => {
     const { user } = renderPasswords();
     await openPage(user);
@@ -586,51 +341,19 @@ describe("Passwords", () => {
     expect(lastCall(backend, "item_copy")).toMatchObject({ part: { type: "password" } });
   });
 
-  it("goes to the generator page with Ctrl G: a new password on request, copied by Rust", async () => {
+  it("creates a password with the personal fields and keeps custom fields accessible", async () => {
     const { user, backend } = renderPasswords();
-    await ready();
-    await user.keyboard("{Control>}g{/Control}");
-    const generator = within(await screen.findByTestId("page-generator"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await vi.waitFor(() =>
-      expect(generator.getByTestId("generator-password").textContent).not.toBe("—"),
-    );
-    const before = backend.calls.filter((c) => c.command === "generator_generate").length;
-    await user.click(generator.getByTestId("generator-regenerate"));
-    await vi.waitFor(() =>
-      expect(backend.calls.filter((c) => c.command === "generator_generate").length).toBe(
-        before + 1,
-      ),
-    );
-    await user.click(generator.getByRole("radio", { name: "口令" }));
-    await vi.waitFor(() =>
-      expect(lastCall(backend, "generator_generate")).toMatchObject({
-        options: { kind: "passphrase" },
-      }),
-    );
-    await user.click(generator.getByTestId("generator-copy"));
-    expect(lastCall(backend, "generator_copy")).toBeDefined();
-    expect(lastCall(backend, "settings_set")).toMatchObject({
-      settings: { generator: { kind: "passphrase" } },
-    });
-    // Leaving the page takes the password off the screen.
-    expect(backend.calls.some((c) => c.command === "secret_view_closed")).toBe(false);
-    await user.click(
-      within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", {
-        name: /^验证码/,
-      }),
-    );
-    expect(await screen.findByTestId("page-codes")).toBeInTheDocument();
-    expect(backend.calls.at(-1)).toEqual({ command: "secret_view_closed" });
-  });
-
-  it("goes to the generator page from the add menu's 「生成密码…」 (board 04-f)", async () => {
-    const { user } = renderPasswords();
-    const page = await openPage(user);
-    await user.click(page.getByTestId("add-item-menu"));
-    await user.click(screen.getByRole("menuitem", { name: "生成密码… · Ctrl G" }));
-    expect(await screen.findByTestId("page-generator")).toBeInTheDocument();
-    expect(screen.queryByTestId("page-passwords")).toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await openPage(user);
+    await user.keyboard("{Control>}n{/Control}");
+    const form = within(await screen.findByTestId("item-form"));
+    await user.type(form.getByTestId("item-form-title"), "Personal account");
+    await user.type(form.getByTestId("item-form-account"), "my account");
+    await user.type(form.getByTestId("item-form-username"), "my-user");
+    await user.type(form.getByTestId("item-form-email"), "me@example.com");
+    await user.type(form.getByTestId("item-form-password"), "a personal password");
+    expect(form.getByTestId("item-form-add-field")).toBeInTheDocument();
+    await user.click(screen.getByTestId("item-form-save"));
+    await vi.waitFor(() => expect(lastCall(backend, "item_add")).toBeDefined());
+    expect(screen.queryByTestId("item-form")).toBeNull();
   });
 });

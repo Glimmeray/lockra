@@ -22,9 +22,8 @@ function phone(options: MockOptions = {}) {
   return renderApp({ backend });
 }
 
-async function openLogins(user: UserEvent) {
+async function openLogins(_user: UserEvent) {
   await ready();
-  await user.click(screen.getByTestId("dock-logins"));
   return within(await screen.findByTestId("page-logins"));
 }
 
@@ -47,12 +46,13 @@ function lastCall(backend: MockBackend, command: string) {
 }
 
 describe("the phone's logins", () => {
-  it("are in the dock only where password management is", async () => {
-    renderApp();
+  it("opens passwords directly, without authenticator entry points", async () => {
+    phone();
     await ready();
-    const dock = within(screen.getByTestId("codes-dock"));
-    expect(dock.queryByTestId("dock-logins")).toBeNull();
-    expect(dock.getByTestId("dock-scan")).toBeInTheDocument();
+    expect(screen.getByTestId("page-logins")).toBeInTheDocument();
+    expect(screen.queryByTestId("dock-codes")).toBeNull();
+    expect(screen.queryByTestId("dock-scan")).toBeNull();
+    expect(screen.queryByTestId("logins-generate")).toBeNull();
   });
 
   it("list the logins in their groups behind the dock's 密码 (board 21)", async () => {
@@ -69,7 +69,7 @@ describe("the phone's logins", () => {
     await user.click(
       within(page.getByTestId("logins-chips")).getByRole("radio", { name: "收藏 3" }),
     );
-    expect(names()).toEqual(["GitHub", "Google", "招商银行"]);
+    expect(names()).toEqual(["招商银行", "GitHub", "Google"]);
     await user.click(
       within(page.getByTestId("logins-chips")).getByRole("radio", { name: /^全部/ }),
     );
@@ -77,11 +77,6 @@ describe("the phone's logins", () => {
     await user.click(page.getByTestId("logins-create-from-search"));
     expect(await screen.findByTestId("page-login-edit")).toBeInTheDocument();
     expect(screen.getByTestId("login-title")).toHaveValue("paypal");
-    // Back: the list again; 验证码 goes back to the codes.
-    act(() => history.back());
-    await screen.findByTestId("page-logins");
-    await user.click(within(screen.getByTestId("codes-dock")).getByTestId("dock-codes"));
-    expect(await screen.findByTestId("page-codes")).toBeInTheDocument();
   });
 
   it("folds a group and keeps it folded", async () => {
@@ -109,9 +104,9 @@ describe("the phone's logins", () => {
     const sheet = within(await screen.findByTestId("login-sheet"));
     expect(sheet.getByRole("heading", { name: "GitHub · octocat" })).toBeInTheDocument();
     expect(sheet.getByTestId("sheet-copy-username")).toHaveTextContent("octocat");
-    expect(sheet.getByTestId("sheet-copy-code").textContent).toMatch(/\d{3} ?\d{3}/);
-    await user.click(sheet.getByTestId("sheet-copy-code"));
-    expect(lastCall(backend, "item_copy")).toMatchObject({ part: { type: "totp" } });
+    expect(sheet.queryByTestId("sheet-copy-code")).toBeNull();
+    await user.click(sheet.getByTestId("sheet-copy-password"));
+    expect(lastCall(backend, "item_copy")).toMatchObject({ part: { type: "password" } });
     await waitFor(() => expect(screen.queryByTestId("login-sheet")).toBeNull());
     // A long press opens the same; 编辑 goes to the form once the sheet has gone.
     fireEvent.contextMenu(card("Notion"));
@@ -147,25 +142,6 @@ describe("the phone's logins", () => {
     });
   });
 
-  it("takes the fingerprint that unlocks the vault as the proof", async () => {
-    const { user, backend } = phone({
-      biometric: "fingerprint",
-      deviceUnlock: true,
-      biometricUnlock: true,
-      settings: { default_unlock: "password" },
-    });
-    await openLogins(user);
-    await user.click(within(card("招商银行")).getByTestId("row-copy-password"));
-    const verify = within(await screen.findByTestId("verify-sheet"));
-    expect(verify.getByText("留空则用指纹验证。")).toBeInTheDocument();
-    // Without the password, the fingerprint.
-    await user.click(verify.getByTestId("verify-submit"));
-    await waitFor(() => expect(screen.queryByTestId("verify-sheet")).toBeNull());
-    expect(lastCall(backend, "item_copy")).toMatchObject({
-      part: { type: "password" },
-      reason: "复制「招商银行」",
-    });
-  });
 });
 
 describe("a login's page", () => {
@@ -178,9 +154,8 @@ describe("a login's page", () => {
       const page = within(await screen.findByTestId("page-login"));
       expect(page.getByRole("heading", { level: 2, name: "GitHub" })).toBeInTheDocument();
       expect(page.getByText("工作 · 开发、常用")).toBeInTheDocument();
-      expect(page.getByTestId("login-code-row")).toHaveTextContent("关联「GitHub: octocat」");
+      expect(page.queryByTestId("login-code-row")).toBeNull();
       expect(page.getByText("https://github.com/login")).toBeInTheDocument();
-      expect(page.getByText("跟随桌面设置")).toBeInTheDocument();
       await user.click(page.getByTestId("login-copy-username"));
       expect(lastCall(backend, "item_copy")).toMatchObject({ part: { type: "username" } });
       await user.click(page.getByTestId("login-notes-show"));
@@ -240,12 +215,14 @@ describe("a login's page", () => {
 });
 
 describe("a login's form on the phone", () => {
-  it("adds a login with a generated password, then shows it (boards 26, 27)", async () => {
+  it("adds a login with a typed password, then shows it", async () => {
     const { user, backend } = phone();
     await openLogins(user);
     await user.click(screen.getByTestId("dock-new-login"));
     await screen.findByTestId("page-login-edit");
     expect(screen.getByTestId("login-save")).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "平台" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "其他" })).toBeInTheDocument();
     await user.type(screen.getByTestId("login-title"), "Example");
     await user.type(screen.getByTestId("login-username"), "me");
     const site = screen.getByRole("textbox", { name: "网站" });
@@ -255,38 +232,17 @@ describe("a login's form on the phone", () => {
     expect(site).toHaveFocus();
     await user.clear(site);
     await user.type(site, "example.com");
-    await user.click(screen.getByTestId("login-matching"));
-    await user.click(
-      within(await screen.findByTestId("matching-sheet")).getByRole("option", { name: /^主机/ }),
-    );
-    await waitFor(() => expect(screen.queryByTestId("matching-sheet")).toBeNull());
-    expect(screen.getByTestId("login-matching")).toHaveTextContent("匹配：主机");
-    await user.click(screen.getByTestId("login-code-link"));
-    await user.click(
-      within(await screen.findByTestId("code-sheet")).getAllByTestId("code-sheet-option")[0] ??
-        document.body,
-    );
-    await waitFor(() => expect(screen.getByTestId("login-code-card")).toBeInTheDocument());
-    await user.click(screen.getByTestId("login-generate"));
-    const generator = within(await screen.findByTestId("generator-sheet"));
-    await waitFor(() =>
-      expect(generator.getByTestId("generator-password").textContent).not.toBe("—"),
-    );
-    expect(lastCall(backend, "generator_generate")).toMatchObject({ domain: "example.com" });
-    await user.click(generator.getByTestId("generator-use"));
-    await waitFor(() => expect(screen.queryByTestId("generator-sheet")).toBeNull());
-    await user.click(
-      within(screen.getByTestId("login-protection")).getByRole("radio", { name: /填充前验证/ }),
-    );
+    await user.type(screen.getByTestId("login-password"), "my personal password");
+    expect(screen.queryByTestId("login-code-link")).toBeNull();
+    expect(screen.queryByTestId("login-generate")).toBeNull();
     await user.click(screen.getByTestId("login-save"));
     expect(lastCall(backend, "item_add")).toMatchObject({
       draft: {
         title: "Example",
         username: "me",
-        password: { type: "generated" },
-        urls: [{ url: "example.com", matching: "host" }],
-        protection: "confirm",
-        totp_entry: expect.any(String),
+        password: { type: "set", value: "my personal password" },
+        urls: [{ url: "example.com", matching: "domain" }],
+        totp_entry: null,
       },
     });
     const page = within(await screen.findByTestId("page-login"));
@@ -307,6 +263,7 @@ describe("a login's form on the phone", () => {
     await user.click(screen.getByTestId("login-save"));
     const patch = lastCall(backend, "item_update");
     expect(patch).toMatchObject({ patch: { title: "GitHub 公司", favorite: false } });
+    expect(patch).toMatchObject({ patch: { totp_entry: expect.any(String) } });
     expect(patch).not.toHaveProperty("patch.password");
     expect(patch).not.toHaveProperty("patch.notes");
     expect(await screen.findByTestId("page-login")).toBeInTheDocument();
@@ -321,24 +278,4 @@ describe("a login's form on the phone", () => {
     expect(names()).not.toContain("GitHub 公司");
   });
 
-  it("generates and copies from the list's own 生成密码", async () => {
-    const { user, backend } = phone();
-    const page = await openLogins(user);
-    await user.click(page.getByTestId("logins-generate"));
-    const generator = within(await screen.findByTestId("generator-sheet"));
-    await waitFor(() =>
-      expect(generator.getByTestId("generator-password").textContent).not.toBe("—"),
-    );
-    await user.click(generator.getByRole("radio", { name: "口令" }));
-    await waitFor(() =>
-      expect(lastCall(backend, "generator_generate")).toMatchObject({
-        options: { kind: "passphrase" },
-      }),
-    );
-    await user.click(generator.getByTestId("generator-copy"));
-    expect(lastCall(backend, "generator_copy")).toBeDefined();
-    expect(lastCall(backend, "settings_set")).toMatchObject({
-      settings: { generator: { kind: "passphrase" } },
-    });
-  });
 });

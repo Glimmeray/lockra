@@ -1,24 +1,14 @@
-// No vault yet: create one with a master password, restore a backup made elsewhere (the desktop,
-// another phone), whose password becomes the master password, or join a sync space, whose master
-// password does.
-import { errorText, formatDateTime, passwordLongEnough } from "@lockra/shared";
+import { errorText, passwordLongEnough } from "@lockra/shared";
 import {
   Button,
-  Card,
   Logo,
   PasswordField,
   useBackend,
-  useDispatch,
-  useGuarded,
   useI18n,
   useSubmit,
-  useUiState,
 } from "@lockra/ui";
 import { type SubmitEvent, useState } from "react";
-import { overPhoneScreen } from "../app/phone-screen";
-import { fingerprintOffered, useNewVaultFingerprint } from "../components/FingerprintOnboarding";
 import { JoinSync } from "../components/JoinSync";
-import { SwitchRow } from "../components/Rows";
 
 export function Welcome() {
   const { t } = useI18n();
@@ -42,7 +32,6 @@ export function Welcome() {
         <h1 className="text-[22px] font-semibold text-fg">{t("welcome.title")}</h1>
         <p className="text-[14px] text-fg-muted">{t("welcome.subtitle")}</p>
       </header>
-      <NewVaultFingerprint />
       <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
         <h2 className="text-[16px] font-medium text-fg">{t("welcome.create.title")}</h2>
         <p className="text-[14px] text-fg-muted">{t("welcome.create.body")}</p>
@@ -74,97 +63,11 @@ export function Welcome() {
           {t("welcome.create.submit")}
         </Button>
       </form>
-      <RestoreBackup />
       <JoinFromSync />
     </main>
   );
 }
 
-/** The fingerprint for whichever way the vault comes: on unless turned off, where one is enrolled
- *  (FingerprintOnboarding turns it on once the vault is open). */
-function NewVaultFingerprint() {
-  const { t } = useI18n();
-  const { lock } = useUiState();
-  const choice = useNewVaultFingerprint();
-  if (!fingerprintOffered(lock)) return null;
-  return (
-    <Card padding="none">
-      <SwitchRow
-        label={t("settings.security.biometric.fingerprint")}
-        hint={t("mobile.fingerprint.welcomeHint")}
-        checked={choice.on}
-        onChange={choice.setOn}
-        testId="welcome-fingerprint"
-      />
-    </Card>
-  );
-}
-
-function RestoreBackup() {
-  const { t, locale } = useI18n();
-  const { backend, state } = useBackend();
-  const guarded = useGuarded();
-  const dispatch = useDispatch();
-  const restore = state?.restore ?? null;
-  const [password, setPassword] = useState("");
-  const submit = useSubmit();
-  const onSubmit = async (event: SubmitEvent) => {
-    event.preventDefault();
-    if (password === "") return;
-    await submit.run(() =>
-      backend.dispatch({ command: "restore_commit", password, mode: "replace" }),
-    );
-    setPassword("");
-  };
-  return (
-    <section className="flex flex-col gap-4" data-testid="welcome-restore">
-      <h2 className="text-[16px] font-medium text-fg">{t("welcome.restore.title")}</h2>
-      <p className="text-[14px] text-fg-muted">{t("welcome.restore.body")}</p>
-      {restore === null ? (
-        <Button
-          size="lg"
-          icon="folder"
-          onClick={() => void guarded(() => overPhoneScreen(() => backend.pickRestoreFile()))}>
-          {t("welcome.restore.pick")}
-        </Button>
-      ) : (
-        <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
-          <p className="mono text-[12px] break-all text-fg" data-testid="restore-file">
-            {t("welcome.restore.file", {
-              name: restore.file_name,
-              date: formatDateTime(locale, restore.created_at_ms, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              }),
-            })}
-          </p>
-          <PasswordField
-            size="lg"
-            label={t("welcome.restore.password")}
-            value={password}
-            onChange={setPassword}
-            autoComplete="off"
-            error={submit.error === undefined ? undefined : errorText(t, submit.error)}
-          />
-          <Button
-            variant="primary"
-            size="lg"
-            type="submit"
-            loading={submit.busy}
-            disabled={password === ""}>
-            {t("welcome.restore.submit")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="lg"
-            onClick={() => void dispatch({ command: "restore_cancel" })}>
-            {t("common.cancel")}
-          </Button>
-        </form>
-      )}
-    </section>
-  );
-}
 
 function JoinFromSync() {
   const { t } = useI18n();

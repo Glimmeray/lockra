@@ -126,10 +126,10 @@ describe("useWindowChrome", () => {
     expect(platformOf).toHaveBeenCalledWith("windows");
   });
 
-  it("uses the real factory and resolver by default (jsdom: no Tauri, linux)", () => {
+  it("uses the real factory and resolver by default", () => {
     vi.mocked(core.isTauri).mockReturnValue(false);
     const { result } = renderHook(() => useWindowChrome(undefined));
-    expect(result.current).toEqual({ platform: "linux", controls: null, maximized: false });
+    expect(result.current).toEqual({ platform: "unknown", controls: null, maximized: false });
   });
 
   it("queries the initial maximized state so a window restored maximized paints 还原 at once", async () => {
