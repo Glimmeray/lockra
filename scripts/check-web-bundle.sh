@@ -21,7 +21,7 @@ for marker in "MockBackend" "correct horse battery" "sampleEntries" "sampleItems
 done
 
 allowed='^https?://(www\.w3\.org/|json-schema\.org/|react\.dev/errors/|tailwindcss\.com$)'
-presets='^https://(s3\.|s3\.oss-|cos\.|dav\.jianguoyun\.com/dav/?|relay\.example\.com\.?)$'
+presets='^https://(s3\.|s3\.oss-|cos\.|relay\.example\.com\.?)$'
 while IFS= read -r url; do
   if ! [[ $url =~ $allowed ]] && ! [[ $url =~ $presets ]]; then
     echo "check-web-bundle: unexpected URL in the bundle: $url"

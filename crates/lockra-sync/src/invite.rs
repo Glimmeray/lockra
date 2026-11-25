@@ -3,8 +3,8 @@
 //! the device that scans it joins without any other device's master password, sealing its own
 //! keyring under its own. A space in a folder of the inviting computer invites with the keys
 //! alone: the folder is of no use elsewhere, and the joining device says how it reaches the space
-//! (the same cloud drive's folder, or its WebDAV). Lockra up to 0.8.2 invited without the data
-//! key; such an invitation still reads, with [`Invite::keys`] empty.
+//! (the same cloud drive's folder, or a storage of its own). Lockra up to 0.8.2 invited without the
+//! data key; such an invitation still reads, with [`Invite::keys`] empty.
 //!
 //! The QR code carries the invitation as it is (`lockra-invite:1:`): it never leaves the screen.
 //! The text to send through a chat or a mail is sealed (`lockra-invite:2:`) under a one-time code
@@ -95,11 +95,11 @@ impl Invite {
         Self::from_json(&json)
     }
 
-    /// What the text carries: never a folder, nor a relay's registration code (the space is
-    /// admitted already).
+    /// What the text carries: never a folder or a manual file, nor a relay's registration code
+    /// (the space is admitted already).
     fn wire(&self) -> Wire {
         Wire {
-            storage: self.storage.as_ref().filter(|storage| !storage.is_folder()).map(StorageConfig::without_registration),
+            storage: self.storage.as_ref().filter(|storage| !storage.is_folder() && !storage.is_file()).map(StorageConfig::without_registration),
             sync_key: self.sync_key.to_text(),
             data_key: self.keys.as_ref().map(SpaceKeys::data_key_text),
         }
@@ -107,8 +107,9 @@ impl Invite {
 
     fn from_json(json: &[u8]) -> Result<Self, SyncError> {
         let wire: Wire = serde_json::from_slice(json).map_err(|_| SyncError::BadInvite)?;
-        // A path from outside is never taken (only a native dialog names a folder).
-        if wire.storage.as_ref().is_some_and(StorageConfig::is_folder) {
+        // A path from outside is never taken (only a native dialog names a folder; the core names
+        // a manual file).
+        if wire.storage.as_ref().is_some_and(|storage| storage.is_folder() || storage.is_file() || matches!(storage, StorageConfig::Retired { .. })) {
             return Err(SyncError::BadInvite);
         }
         let sync_key = SyncKey::from_text(&wire.sync_key).map_err(|_| SyncError::BadInvite)?;
@@ -224,11 +225,14 @@ mod tests {
     fn invite() -> Invite {
         let sync_key = SyncKey::generate().unwrap();
         Invite {
-            storage: Some(StorageConfig::Webdav {
-                url: "https://dav.example.com/dav/".into(),
+            storage: Some(StorageConfig::S3 {
+                endpoint: "https://s3.example.com".into(),
+                region: "us-east-1".into(),
+                bucket: "lockra".into(),
                 prefix: "lockra".into(),
-                username: "me".into(),
-                password: Zeroizing::new("app password".into()),
+                access_key_id: "AKID".into(),
+                secret_access_key: Zeroizing::new("secret".into()),
+                path_style: true,
             }),
             keys: Some(SpaceKeys::generate(sync_key.space_id()).unwrap()),
             sync_key,
@@ -322,8 +326,22 @@ mod tests {
         let json = serde_json::json!({ "storage": folder, "sync_key": key.to_text().as_str() });
         let text = format!("{INVITE_PREFIX}{}", BASE64URL_NOPAD.encode(json.to_string().as_bytes()));
         assert_eq!(Invite::from_text(&text).err(), Some(SyncError::BadInvite));
-        let leaving = Invite { storage: Some(StorageConfig::Folder { path: std::env::temp_dir() }), sync_key: key, keys: None };
+        let leaving = Invite { storage: Some(StorageConfig::Folder { path: std::env::temp_dir() }), sync_key: key.clone(), keys: None };
         assert_eq!(json_of(&leaving.to_text()).get("storage"), None, "a folder's space invites with its key only");
+        let manual = Invite { storage: Some(StorageConfig::File { path: std::env::temp_dir().join("space.lockrasync") }), sync_key: key, keys: None };
+        assert_eq!(json_of(&manual.to_text()).get("storage"), None, "a manual file is of no use elsewhere");
+        // A file in an invitation from outside is refused, as a folder is.
+        let json = serde_json::to_vec(&Wire {
+            storage: Some(StorageConfig::File { path: std::env::temp_dir().join("space.lockrasync") }),
+            sync_key: key_text(),
+            data_key: None,
+        })
+        .unwrap();
+        assert_eq!(Invite::from_json(&json).err(), Some(SyncError::BadInvite));
+    }
+
+    fn key_text() -> Zeroizing<String> {
+        SyncKey::generate().unwrap().to_text()
     }
 
     #[test]

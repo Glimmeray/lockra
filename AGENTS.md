@@ -8,7 +8,7 @@ How to work in this repository, for coding agents and people alike.
   encrypted container), `lockra-transfer` (Google, Microsoft, otpauth lists, QR codes),
   `lockra-core` (the platform-free application core: commands in, state and notices out, ports for
   everything native), `lockra-bridge` (the IPC contract), `lockra-sync` (the end-to-end encrypted
-  sync: keyring, device snapshots, merge; no I/O), `lockra-remote` (its S3 and WebDAV storage) and
+  sync: keyring, device snapshots, merge; no I/O), `lockra-remote` (its S3 storage) and
   `lockra-autofill` (URL matching, password rules, the password generator and strength; no I/O; the
   third-party data it compiles in sits in its `data/`) and `lockra-browser` (the browser extension's
   channel: framing, Noise pairing and sessions, the service loop over a local socket; the decisions
@@ -42,7 +42,7 @@ make hooks                       # pre-commit runs make fmt, pre-push make lint 
 make check                       # every gate, stopping at the first failure; run before pushing
 make fmt | make lint | make test # the narrower loops
 make coverage                    # crates/* line coverage, floor 90 %
-make sync-it                     # the sync storage against S3 and WebDAV servers in Docker
+make sync-it                     # the sync storage against an S3 gateway in Docker
 make pre-ci                      # the real app under Xvfb, the deb, the cross-built installer
 make smoke-desktop               # the real app alone: flows and screenshots
 make smoke-browser               # the extension in Chrome for Testing and Firefox with the real app

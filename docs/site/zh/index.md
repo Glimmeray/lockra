@@ -47,7 +47,7 @@ home:
             status: available
             link: /zh/guide/install
           - title: 多设备同步
-            body: 在你自己的 S3 兼容存储桶、WebDAV 文件夹，或在电脑之间经网盘同步文件夹进行端到端加密同步，也可以经 Lockra 中继同步。保存同步空间的一方只能看到加密的文件。
+            body: 在你自己的 S3 兼容存储桶、手动同步文件，或在电脑之间经网盘同步文件夹进行端到端加密同步，也可以经 Lockra 中继同步。保存同步空间的一方只能看到加密的文件。
             status: available
             link: /zh/backup/sync
           - title: 经 Lockra 中继同步
@@ -270,7 +270,7 @@ home:
         detail: 以同样的方式加密。自动备份只写入你选择的文件夹；如果这个文件夹会同步，加密文件也会随之同步。
       - name: 同步
         value: 中继或你自己的存储（如已开启）
-        detail: 每台设备把加密文件写入你设置的 Lockra 中继、存储桶或 WebDAV 文件夹。它们都无法读取任何账号、密钥或设备名称。
+        detail: 每台设备把加密文件写入你设置的 Lockra 中继、存储桶或手动同步文件。它们都无法读取任何账号、密钥或设备名称。
       - name: 网络
         value: 更新与你的同步
         detail: 你检查更新时，或开启自动更新后在每次启动时和运行期间每 4 小时，Lockra 向 GitHub 查询最新版本，不发送账号中的任何内容。Lockra 没有用户账户或遥测，字体和图片都随应用提供。
@@ -302,7 +302,7 @@ home:
 
 ## 多端同步
 
-Lockra 可以在 Windows、macOS、Linux 和 Android 上运行，同步让每台设备上的账号、登录项、分组和收藏保持一致。每台设备在共享的内容离开设备之前先完成加密；你运行的中继、S3 兼容存储桶、WebDAV 文件夹，或电脑之间使用的网盘同步文件夹，保存的都只是密文。手机扫描电脑上的二维码即可加入，无需注册任何 Lockra 账号。
+Lockra 可以在 Windows、macOS、Linux 和 Android 上运行，同步让每台设备上的账号、登录项、分组和收藏保持一致。每台设备在共享的内容离开设备之前先完成加密；你运行的中继、S3 兼容存储桶、手动同步文件，或电脑之间使用的网盘同步文件夹，保存的都只是密文。手机扫描电脑上的二维码即可加入，无需注册任何 Lockra 账号。
 
 <ScreenFigure src="/screens/devices-zh-light.webp" dark="/screens/devices-zh-dark.webp" width="1440" height="900" alt="电脑和手机上的 Lockra，显示相同的账号和相同的验证码。" />
 

@@ -32,7 +32,7 @@ use tauri::{AppHandle, Emitter as _, Manager as _, Runtime, State};
 use zeroize::Zeroizing;
 
 /// The shell's Tauri commands, in registration order (lockra-bridge `PHONE_COMMANDS`).
-pub const COMMANDS: [&str; 13] = [
+pub const COMMANDS: [&str; 16] = [
     "lockra_dispatch",
     "codes_subscribe",
     "codes_unsubscribe",
@@ -45,6 +45,9 @@ pub const COMMANDS: [&str; 13] = [
     "export_items_file",
     "sync_scan_join",
     "sync_key_save",
+    "sync_pick_file",
+    "sync_export_file",
+    "sync_import_file",
     "update_open_release",
 ];
 
@@ -251,6 +254,38 @@ async fn sync_scan_join<R: Runtime>(
     sync::join(&core, scan, sync::JoinProof { password, reason }, device_name, space_password, storage).await
 }
 
+/// Choose the manual sync file of another device (the system's file picker), keeping its bytes for
+/// the next setup, join or move that asks for a manual file. The file's name, to show, or `None`.
+#[tauri::command]
+async fn sync_pick_file<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>) -> Result<Option<String>, CoreError> {
+    let files = files::Files::new(app);
+    let picked = tauri::async_runtime::spawn_blocking(move || files.pick_file()).await.map_err(|_| CoreError::from(ErrorCode::Internal))?;
+    let Some(file) = files::picked_file(picked)? else { return Ok(None) };
+    core.sync_choose_file_bytes(file.name.clone(), file.bytes)?;
+    Ok(Some(file.name))
+}
+
+/// Write this space's manual sync file where the user picks. Its name, or `None` when left.
+#[tauri::command]
+async fn sync_export_file<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>) -> Result<Option<String>, CoreError> {
+    let bytes = core.sync_export_bytes().await?;
+    let files = files::Files::new(app);
+    let saved = tauri::async_runtime::spawn_blocking(move || files.save(files::SYNC_NAME, files::SYNC_MIME, &bytes))
+        .await
+        .map_err(|_| CoreError::from(ErrorCode::Internal))?;
+    files::listed(saved)
+}
+
+/// Fold another device's manual sync file into this one; `false` when the picker was left.
+#[tauri::command]
+async fn sync_import_file<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>) -> Result<bool, CoreError> {
+    let files = files::Files::new(app);
+    let picked = tauri::async_runtime::spawn_blocking(move || files.pick_file()).await.map_err(|_| CoreError::from(ErrorCode::Internal))?;
+    let Some(file) = files::picked_file(picked)? else { return Ok(false) };
+    core.sync_import_bytes(file.name, file.bytes).await?;
+    Ok(true)
+}
+
 /// Open where this copy updates: a Play copy's Play listing (in the Play app), else the page of the
 /// release a check found (else the newest release's) in the phone's browser; `None` once it opened,
 /// else the page's address, for the webview to show (nothing opened it). The address is the
@@ -315,6 +350,9 @@ pub fn build_app<R: Runtime>(builder: tauri::Builder<R>, options: ShellOptions) 
             export_items_file,
             sync_scan_join,
             sync_key_save,
+            sync_pick_file,
+            sync_export_file,
+            sync_import_file,
             update_open_release
         ])
         .setup(move |app| {

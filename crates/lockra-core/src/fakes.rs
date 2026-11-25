@@ -298,8 +298,8 @@ impl Updater for FakeUpdater {
 }
 
 /// Sync storage in memory, shared by the cores of one test: a configuration names one
-/// [`MemoryRemote`] by its address (S3: endpoint and bucket, with conditional writes; WebDAV: the
-/// URL, and a folder its path, without), and any secret but [`FakeTransport::SECRET`] is refused
+/// [`MemoryRemote`] by its address (S3: endpoint and bucket, with or without conditional writes;
+/// a folder or file: its path, without), and any secret but [`FakeTransport::SECRET`] is refused
 /// on every request.
 #[derive(Default)]
 pub struct FakeTransport {
@@ -328,7 +328,7 @@ impl std::fmt::Debug for FakeTransport {
 }
 
 impl FakeTransport {
-    /// The storage secret (S3 secret key, WebDAV password) the fake accepts.
+    /// The storage secret (an S3 secret key) the fake accepts.
     pub const SECRET: &'static str = "storage secret";
 
     /// The store `config` names, created empty on first use.
@@ -338,7 +338,7 @@ impl FakeTransport {
     }
 
     /// `config` reaches what `other` holds from now on: a cloud drive's folder on a computer and
-    /// the same drive's WebDAV on a phone.
+    /// a storage the phone reaches it by.
     pub fn share(&self, config: &StorageConfig, other: &StorageConfig) {
         let store = self.store(other);
         self.stores.lock().insert(Self::address(config).0, store);
@@ -373,10 +373,10 @@ impl FakeTransport {
     fn address(config: &StorageConfig) -> (String, bool) {
         match config {
             StorageConfig::S3 { endpoint, bucket, .. } => (format!("s3:{endpoint}/{bucket}"), true),
-            // The same place with or without a final `/`, as lockra-remote opens it.
-            StorageConfig::Webdav { url, .. } => (format!("dav:{}", url.trim().trim_end_matches('/')), false),
+            StorageConfig::File { path } => (format!("file:{}", path.display()), true),
             StorageConfig::Folder { path } => (format!("folder:{}", path.display()), false),
             StorageConfig::Relay { url, .. } => (format!("relay:{url}"), true),
+            StorageConfig::Retired { was } => (format!("retired:{was}"), false),
         }
     }
 }
@@ -384,10 +384,12 @@ impl FakeTransport {
 impl SyncTransport for FakeTransport {
     fn open(&self, config: &StorageConfig, access: &SpaceAccess) -> Result<Arc<dyn RemoteStore>, SyncError> {
         self.opened.fetch_add(1, Ordering::SeqCst);
+        if let StorageConfig::Retired { was } = config {
+            return Err(SyncError::Retired(was.clone()));
+        }
         let secret = match config {
             StorageConfig::S3 { secret_access_key, .. } => Some(secret_access_key),
-            StorageConfig::Webdav { password, .. } => Some(password),
-            StorageConfig::Folder { .. } | StorageConfig::Relay { .. } => None,
+            StorageConfig::File { .. } | StorageConfig::Folder { .. } | StorageConfig::Relay { .. } | StorageConfig::Retired { .. } => None,
         };
         if secret.is_some_and(|secret| secret.as_str() != Self::SECRET) {
             return Ok(Arc::new(Refusing));

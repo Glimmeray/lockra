@@ -1,5 +1,5 @@
 //! A Lockra relay as a sync space's storage (docs/formats.md §9, "The relay"; docs/relay.md): the
-//! relay's HTTP API over the same HTTPS client as S3 and WebDAV, with the space's access token
+//! relay's HTTP API over the same HTTPS client as S3, with the space's access token
 //! (lockra-sync's [`SpaceAccess`], derived from the sync key) as a bearer token, and the
 //! registration code of the settings, if any, for a relay that admits a new space only with one
 //! (`Lockra-Registration`; an admitted space's relay ignores it). A relay holds a write's

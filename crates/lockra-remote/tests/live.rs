@@ -1,6 +1,6 @@
-//! The storage against real servers: the Versity S3 gateway and rclone's WebDAV server, as
-//! `make sync-it` (scripts/sync-it.sh) and CI start them. Each test runs only when its server is
-//! named in the environment; with `LOCKRA_IT_REQUIRED=1` a missing one fails instead of skipping.
+//! The storage against a real server: the Versity S3 gateway, as `make sync-it`
+//! (scripts/sync-it.sh) and CI start it. Each test runs only when its server is named in the
+//! environment; with `LOCKRA_IT_REQUIRED=1` a missing one fails instead of skipping.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -41,17 +41,6 @@ fn s3() -> Option<StorageConfig> {
     })
 }
 
-fn webdav() -> Option<StorageConfig> {
-    configured("WebDAV", |prefix| {
-        Some(StorageConfig::Webdav {
-            url: env("LOCKRA_IT_WEBDAV_URL")?,
-            prefix,
-            username: env("LOCKRA_IT_WEBDAV_USER")?,
-            password: Zeroizing::new(env("LOCKRA_IT_WEBDAV_PASSWORD")?),
-        })
-    })
-}
-
 /// What lockra-sync relies on, request by request.
 async fn the_store_contract(storage: &dyn RemoteStore, prefix: &str) {
     let dir = format!("{prefix}contract/");
@@ -70,7 +59,11 @@ async fn the_store_contract(storage: &dyn RemoteStore, prefix: &str) {
         assert_eq!(storage.get(&path).await.unwrap().map(|(bytes, _)| bytes), Some(b"two".to_vec()));
     } else {
         storage.put(&path, b"two".to_vec(), PutCondition::IfAbsent).await.unwrap();
-        assert_eq!(storage.get(&path).await.unwrap().map(|(bytes, _)| bytes), Some(b"two".to_vec()), "WebDAV writes whatever the condition");
+        assert_eq!(
+            storage.get(&path).await.unwrap().map(|(bytes, _)| bytes),
+            Some(b"two".to_vec()),
+            "a store without conditions writes whatever the condition"
+        );
     }
     // A listing does not descend into folders.
     storage.put(&format!("{dir}sub/b.lks"), b"x".to_vec(), PutCondition::Always).await.unwrap();
@@ -102,15 +95,6 @@ async fn s3_holds_a_sync_space() {
 }
 
 #[tokio::test]
-async fn webdav_holds_a_sync_space() {
-    let Some(config) = webdav() else { return };
-    let storage = Storage::open(&config).unwrap();
-    assert!(!storage.conditional_puts());
-    the_store_contract(&storage, config.prefix()).await;
-    two_devices_sync(&storage, config.prefix()).await;
-}
-
-#[tokio::test]
 async fn wrong_credentials_are_denied() {
     let Some(StorageConfig::S3 { endpoint, region, bucket, prefix, access_key_id, path_style, .. }) = s3() else { return };
     let wrong = StorageConfig::S3 {
@@ -122,15 +106,6 @@ async fn wrong_credentials_are_denied() {
         secret_access_key: Zeroizing::new("wrong secret".into()),
         path_style,
     };
-    let storage = Storage::open(&wrong).unwrap();
-    assert_eq!(storage.list(&prefix).await.err(), Some(SyncError::Denied));
-}
-
-/// WebDAV refuses with 401, which OpenDAL leaves unclassified.
-#[tokio::test]
-async fn a_wrong_webdav_password_is_denied() {
-    let Some(StorageConfig::Webdav { url, prefix, username, .. }) = webdav() else { return };
-    let wrong = StorageConfig::Webdav { url, prefix: prefix.clone(), username, password: Zeroizing::new("wrong password".into()) };
     let storage = Storage::open(&wrong).unwrap();
     assert_eq!(storage.list(&prefix).await.err(), Some(SyncError::Denied));
 }

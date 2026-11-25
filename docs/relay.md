@@ -1,8 +1,8 @@
 # The Lockra relay
 
 `lockra-relay` (crates/lockra-relay) is a relay users run for their own devices when they do not
-want to use an S3 bucket or WebDAV account. For a device it is one more kind of storage, beside an
-S3 bucket, a WebDAV folder and a cloud drive's folder (docs/formats.md §9): the same end-to-end
+want to use an S3 bucket of their own. For a device it is one more kind of storage, beside an
+S3 bucket, a manual sync file and a cloud drive's folder (docs/formats.md §9): the same end-to-end
 encrypted snapshots, one per device, each written by its device only.
 
 The relay opens none of them. The data key that seals the snapshots never leaves the devices, and

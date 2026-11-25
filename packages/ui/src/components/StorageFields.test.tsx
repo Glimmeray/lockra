@@ -18,12 +18,14 @@ function Form({
   onForm,
   failure,
   pickFolder,
+  pickFile,
   start = emptyStorageForm,
 }: {
   size?: "md" | "lg";
   onForm: (form: StorageForm) => void;
   failure?: ErrorCode;
   pickFolder?: () => Promise<string | null>;
+  pickFile?: () => Promise<string | null>;
   start?: () => StorageForm;
 }) {
   const [form, setForm] = useState(start);
@@ -33,6 +35,7 @@ function Form({
       size={size}
       failure={failure}
       pickFolder={pickFolder}
+      pickFile={pickFile}
       onChange={(patch) =>
         setForm((current) => {
           const next = { ...current, ...patch };
@@ -82,13 +85,13 @@ describe("StorageFields", () => {
     let form = emptyStorageForm();
     render(<Form onForm={(next) => (form = next)} pickFolder={async () => null} />);
     expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-      "WebDAV",
+      "文件（手动）",
       "S3 兼容",
       "网盘文件夹",
       "Lockra 中继",
     ]);
-    expect(screen.getByRole("radio", { name: "WebDAV" })).toBeChecked();
-    expect(screen.getByLabelText("WebDAV 地址")).toHaveValue("");
+    expect(screen.getByRole("radio", { name: "文件（手动）" })).toBeChecked();
+    expect(screen.getByText("文件里只有加密后的同步快照。导出后请通过可靠的方式传到另一台设备，再在那里导入。")).toBeInTheDocument();
     // A relay: one's own, its address typed.
     await user.click(screen.getByRole("radio", { name: "Lockra 中继" }));
     expect(screen.queryByTestId("storage-provider")).not.toBeInTheDocument();
@@ -105,9 +108,9 @@ describe("StorageFields", () => {
     expect(screen.getByText(/加入已有的同步空间不用填/)).toBeInTheDocument();
     await user.type(code, "ABCD-EFGH");
     expect(form).toMatchObject({ kind: "relay", registrationCode: "ABCD-EFGH" });
-    // WebDAV does not keep the relay's address.
-    await user.click(screen.getByRole("radio", { name: "WebDAV" }));
-    expect(form).toMatchObject({ kind: "webdav", url: "" });
+    // A manual file does not keep the relay's address.
+    await user.click(screen.getByRole("radio", { name: "文件（手动）" }));
+    expect(form).toMatchObject({ kind: "file", url: "" });
   });
 
   it("offers no folder without the folder dialog (the phone)", () => {
@@ -115,10 +118,11 @@ describe("StorageFields", () => {
     expect(screen.queryByRole("radio", { name: "网盘文件夹" })).not.toBeInTheDocument();
   });
 
-  it("asks for an S3 bucket's settings, or a WebDAV folder's", async () => {
+  it("asks for an S3 bucket's settings, or a manual file's", async () => {
     const user = userEvent.setup();
     let form = emptyStorageForm();
-    render(<Form size="lg" start={s3} onForm={(next) => (form = next)} />);
+    const pickFile = async () => "phone.lockrasync";
+    render(<Form size="lg" start={s3} onForm={(next) => (form = next)} pickFile={pickFile} />);
     await user.type(screen.getByLabelText("服务地址"), "https://s3.example.com");
     await user.type(screen.getByLabelText("访问密钥"), "secret");
     await user.click(screen.getByRole("switch", { name: "路径式访问" }));
@@ -128,20 +132,14 @@ describe("StorageFields", () => {
       secretAccessKey: "secret",
       pathStyle: true,
     });
-    await user.click(screen.getByRole("radio", { name: "WebDAV" }));
+    await user.click(screen.getByRole("radio", { name: "文件（手动）" }));
     expect(screen.queryByLabelText("服务地址")).not.toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "路径式访问" })).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText("WebDAV 地址"), "https://dav.example.com/");
-    await user.type(screen.getByLabelText("用户名"), "me");
-    await user.type(screen.getByLabelText("密码"), "pw");
-    await user.clear(screen.getByLabelText("文件夹（可选）"));
-    expect(form).toMatchObject({
-      kind: "webdav",
-      url: "https://dav.example.com/",
-      username: "me",
-      password: "pw",
-      prefix: "",
-    });
+    expect(screen.getByText("还没有选择同步文件")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "选择同步文件…" }));
+    expect(form).toMatchObject({ kind: "file", file: "phone.lockrasync" });
+    expect(screen.getByTestId("storage-file-name")).toHaveTextContent("phone.lockrasync");
+    expect(screen.getByRole("button", { name: "更换同步文件…" })).toBeInTheDocument();
   });
 
   it("keeps the China regions of AWS to their own provider and shows the address it makes", async () => {
@@ -196,25 +194,26 @@ describe("StorageFields", () => {
     });
   });
 
-  it("fills in a WebDAV service's address from its server and the user name", async () => {
+  it("chooses a manual sync file, showing what it chose and replacing it", async () => {
     const user = userEvent.setup();
     let form = emptyStorageForm();
-    render(<Form size="lg" start={s3} onForm={(next) => (form = next)} />);
-    await user.click(screen.getByRole("radio", { name: "WebDAV" }));
-    await user.selectOptions(screen.getByLabelText("服务商"), "jianguoyun");
-    expect(screen.queryByLabelText("WebDAV 地址")).not.toBeInTheDocument();
-    expect(screen.getByTestId("storage-address")).toHaveTextContent(
-      "https://dav.jianguoyun.com/dav/",
-    );
-    expect(screen.getByTestId("storage-preset-hint")).toHaveTextContent("应用密码");
-    await user.selectOptions(screen.getByLabelText("服务商"), "nextcloud");
-    await user.type(screen.getByLabelText("服务器地址"), "cloud.example.com");
-    await user.type(screen.getByLabelText("用户名"), "me");
-    expect(form.url).toBe("https://cloud.example.com/remote.php/dav/files/me/");
-    await user.selectOptions(screen.getByLabelText("服务商"), "webdav-custom");
-    expect(screen.getByLabelText("WebDAV 地址")).toHaveValue(
-      "https://cloud.example.com/remote.php/dav/files/me/",
-    );
+    const answers: (string | null)[] = [null, "phone.lockrasync", "desk.lockrasync"];
+    const pickFile = async () => answers.shift() ?? null;
+    render(<Form size="lg" start={s3} onForm={(next) => (form = next)} pickFile={pickFile} />);
+    await user.click(screen.getByRole("radio", { name: "文件（手动）" }));
+    expect(screen.getByTestId("storage-file")).toBeInTheDocument();
+    expect(screen.getByText("还没有选择同步文件")).toBeInTheDocument();
+    // Cancelled: nothing chosen. Then a file that is chosen.
+    await user.click(screen.getByRole("button", { name: "选择同步文件…" }));
+    expect(form.file).toBe("");
+    await user.click(screen.getByRole("button", { name: "选择同步文件…" }));
+    expect(form).toMatchObject({ kind: "file", file: "phone.lockrasync" });
+    expect(screen.getByTestId("storage-file-name")).toHaveTextContent("phone.lockrasync");
+    expect(screen.getByRole("button", { name: "更换同步文件…" })).toBeInTheDocument();
+    // And a different one replaces it.
+    await user.click(screen.getByRole("button", { name: "更换同步文件…" }));
+    expect(form.file).toBe("desk.lockrasync");
+    expect(screen.getByTestId("storage-file-name")).toHaveTextContent("desk.lockrasync");
   });
 
   it("says what a refusal most likely means for the chosen service", async () => {
@@ -230,8 +229,33 @@ describe("StorageFields", () => {
     await user.selectOptions(screen.getByLabelText("服务商"), "oss");
     expect(screen.getByTestId("storage-failure-hint")).toHaveTextContent("2025 年 3 月 20 日");
     rerender(<Form start={s3} onForm={() => {}} failure="sync_denied" />);
-    await user.click(screen.getByRole("radio", { name: "WebDAV" }));
-    await user.selectOptions(screen.getByLabelText("服务商"), "nextcloud");
-    expect(screen.getByTestId("storage-failure-hint")).toHaveTextContent("应用密码");
+    await user.click(screen.getByRole("radio", { name: "文件（手动）" }));
+    expect(screen.queryByTestId("storage-failure-hint")).not.toBeInTheDocument();
+  });
+
+  it("shows the storage's own failure with the fields to change", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Form start={s3} onForm={() => {}} failure="sync_denied" />);
+    expect(screen.getByTestId("storage-error")).toHaveTextContent(
+      "存储服务拒绝访问，请检查访问密钥或密码",
+    );
+    // Another field's failure is not the storage's to show.
+    rerender(<Form start={s3} onForm={() => {}} failure="sync_wrong_credentials" />);
+    expect(screen.queryByTestId("storage-error")).not.toBeInTheDocument();
+    // A relay's refusal belongs beside its address and code.
+    rerender(<Form start={s3} onForm={() => {}} failure="sync_registration_required" />);
+    await user.click(screen.getByRole("radio", { name: "Lockra 中继" }));
+    expect(screen.getByTestId("storage-error")).toHaveTextContent("这个中继只接受登记过的同步空间");
+    // And a cloud drive's folder's, beside the folder.
+    rerender(
+      <Form
+        start={s3}
+        onForm={() => {}}
+        failure="sync_folder_missing"
+        pickFolder={async () => null}
+      />,
+    );
+    await user.click(screen.getByRole("radio", { name: "网盘文件夹" }));
+    expect(screen.getByTestId("storage-error")).toHaveTextContent("找不到同步文件夹");
   });
 });

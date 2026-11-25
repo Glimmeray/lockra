@@ -31,6 +31,28 @@ export function errorText(t: TFunction, code: ErrorCode): string {
   return t(`error.${code}`);
 }
 
+/** The failures of a sync attempt that are about the storage it tried — its address, its access
+ *  credentials, its folder — and not about the password typed beside it: a form shows them with
+ *  the storage's own fields (`StorageFields`), which is what the user has to change. */
+const STORAGE_FAILURES: Partial<Record<ErrorCode, true>> = {
+  sync_config_invalid: true,
+  sync_insecure: true,
+  sync_network: true,
+  sync_denied: true,
+  sync_registration_required: true,
+  sync_registration_refused: true,
+  sync_storage_failed: true,
+  sync_too_large: true,
+  sync_space_not_found: true,
+  sync_folder_not_chosen: true,
+  sync_folder_missing: true,
+};
+
+/** Whether `code` is the storage's refusal rather than the password's. */
+export function isStorageFailure(code: ErrorCode): boolean {
+  return STORAGE_FAILURES[code] === true;
+}
+
 export function rejectText(t: TFunction, reason: RejectReason): string {
   return t(`reject.${reason}`);
 }

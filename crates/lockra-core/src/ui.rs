@@ -193,6 +193,10 @@ pub struct SyncSpaceView {
     pub status: SyncStatus,
     /// When a run last finished without error, Unix milliseconds.
     pub last_sync_ms: Option<u64>,
+    /// When a manual sync file was last exported here, Unix milliseconds.
+    pub last_export_ms: Option<u64>,
+    /// When a manual sync file was last imported here, Unix milliseconds.
+    pub last_import_ms: Option<u64>,
     /// Devices (tags) whose snapshot went back in sequence on the last run: refused.
     pub rolled_back: Vec<String>,
     /// Devices (tags) whose snapshot does not open: altered, of another space, or from a newer
@@ -240,14 +244,12 @@ pub enum StorageView {
         /// The bucket is addressed in the path.
         path_style: bool,
     },
-    /// A WebDAV server.
-    Webdav {
-        /// Its address.
-        url: String,
-        /// The folder under it.
-        prefix: String,
-        /// The user name (the password is never shown).
-        username: String,
+    /// A manual sync file on this computer; its path is never shown.
+    File,
+    /// A space set up on WebDAV by an older Lockra, whose transport this version no longer has.
+    Retired {
+        /// The kind the settings had (`webdav`).
+        was: String,
     },
     /// A folder on this computer that a cloud drive keeps in sync.
     Folder {
@@ -326,7 +328,7 @@ pub struct SyncInvite {
     /// on a relay, whose pairing link is sent instead.
     pub shared: Option<SharedInvite>,
     /// The invitation carries the storage; not for a space in a folder of this computer, where
-    /// the other device says how it reaches the space (the same drive's folder, its WebDAV).
+    /// the other device says how it reaches the space (the same drive's folder, or its own).
     pub includes_storage: bool,
 }
 

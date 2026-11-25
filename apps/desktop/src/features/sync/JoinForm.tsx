@@ -4,6 +4,7 @@ import {
   errorText,
   isLockraError,
   isSealedInvite,
+  isStorageFailure,
   storageComplete,
   storageConfig,
   withPreset,
@@ -30,8 +31,8 @@ type Mode = "invite" | "key";
  *  twice; with a vault, the vault's. A recovery opens the space with the master password of a
  *  device in it: on the welcome screen it becomes this vault's; with a vault, its own is tried
  *  first, and only when the space's devices use another one does the form ask for that too. An
- *  invitation without storage (a space in a cloud drive folder of the other computer) asks how
- *  this computer reaches the space: the same drive's folder, or its WebDAV. */
+ *  invitation without storage (a space in a manual sync file of the other device) asks how this
+ *  device reaches the space: the manual sync file. */
 export function JoinForm({
   newVault = false,
   onCancel,
@@ -62,7 +63,8 @@ export function JoinForm({
     (mode === "invite"
       ? invite.trim() !== "" && (!sealed || code.trim() !== "")
       : syncKey.trim() !== "") &&
-    (!withStorage || storageComplete(storage));
+    (!withStorage ||
+      (storageComplete(storage) && (storage.kind !== "file" || storage.file !== "")));
   // A new vault's own password, typed twice: an invitation asks no other.
   const choosing = newVault && mode === "invite";
   const mismatch = choosing && repeat !== "" && repeat !== password;
@@ -106,9 +108,12 @@ export function JoinForm({
     setRepeat("");
     setSpacePassword("");
   };
-  // Asked for this computer's storage, the section that asks says why.
+  // Asked for this computer's storage, the section that asks says why; a storage's own refusal
+  // shows beside its fields, never under the master password.
   const error =
-    submit.error === undefined || submit.error === "sync_invite_needs_storage"
+    submit.error === undefined ||
+    submit.error === "sync_invite_needs_storage" ||
+    isStorageFailure(submit.error)
       ? undefined
       : errorText(t, submit.error);
   // What the space's password is asked for, or refused for, shows under it.
@@ -149,7 +154,8 @@ export function JoinForm({
             form={storage}
             onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
             pickFolder={() => backend.pickSyncFolder()}
-            webdavOnly
+            pickFile={() => backend.pickSyncFile()}
+            manualOnly
           />
           <Input
             label={t("sync.join.syncKey")}
@@ -173,6 +179,8 @@ export function JoinForm({
             form={storage}
             onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
             pickFolder={() => backend.pickSyncFolder()}
+            pickFile={() => backend.pickSyncFile()}
+            manualOnly
           />
         </div>
       )}

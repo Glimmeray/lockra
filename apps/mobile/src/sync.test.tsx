@@ -47,21 +47,10 @@ describe("sync on the phone", () => {
     await user.click(row);
     await user.click(await screen.findByTestId("sync-setup-open"));
     const form = within(await screen.findByTestId("sync-create"));
-    expect(form.getAllByRole("radio").map((choice) => choice.textContent)).toEqual(["WebDAV"]);
+    expect(form.getAllByRole("radio").map((choice) => choice.textContent)).toEqual(["文件（手动）", "Lockra 中继"]);
     const submit = form.getByRole("button", { name: "开始同步" });
     expect(submit).toBeDisabled();
-    await user.type(form.getByLabelText("WebDAV 地址"), "https://dav.example.com/lockra");
-    await user.type(form.getByLabelText("用户名"), "dav-user");
-    await user.type(form.getByLabelText("密码"), "wrong secret");
     expect(form.getByLabelText("这台设备的名称")).toHaveValue("Android 手机");
-    await user.type(form.getByLabelText("主密码"), MOCK_PASSWORD);
-    await user.click(submit);
-    expect(await form.findByRole("alert")).toHaveTextContent(
-      "存储服务拒绝访问，请检查访问密钥或密码",
-    );
-    expect(form.getByLabelText("主密码")).toHaveValue("");
-    await user.clear(form.getByLabelText("密码"));
-    await user.type(form.getByLabelText("密码"), MOCK_STORAGE_SECRET);
     await user.type(form.getByLabelText("主密码"), MOCK_PASSWORD);
     await user.click(submit);
     // Back on the sync page with the space: no key on screen, the reminder instead.
@@ -69,7 +58,7 @@ describe("sync on the phone", () => {
     expect(screen.getByTestId("sync-key-reminder")).toHaveTextContent("恢复密钥还没有保存");
     expect(document.body.textContent).not.toContain(MOCK_SYNC_KEY);
     expect(backend.calls.find((c) => c.command === "sync_create")).toMatchObject({
-      storage: { kind: "webdav", url: "https://dav.example.com/lockra", username: "dav-user", prefix: "lockra" },
+      storage: { kind: "file" },
       device_name: "Android 手机",
     });
     // Its page shows the key behind the master password, and saves it with that password.
@@ -91,7 +80,7 @@ describe("sync on the phone", () => {
     expect(screen.queryByTestId("sync-key")).not.toBeInTheDocument();
     expect(backend.calls.at(-1)).toEqual({ command: "secret_view_closed" });
     expect(screen.getByTestId("sync-storage")).toHaveTextContent(
-      "WebDAV · dav.example.com / lockra",
+      "文件（手动）",
     );
     expect(screen.getAllByTestId("sync-device")).toHaveLength(1);
     expect(document.body.textContent).not.toContain(MOCK_STORAGE_SECRET);
@@ -107,20 +96,18 @@ describe("sync on the phone", () => {
     await user.type(form.getByLabelText("配对链接或邀请码"), `lockra-invite:1:${btoa("mock-key-only-invite:1")}`);
     await user.type(form.getByLabelText("这台设备的主密码"), MOCK_PASSWORD);
     await user.click(form.getByRole("button", { name: "加入" }));
-    // Asked how this phone reaches the computer's folder: the drive's WebDAV first, no folder here.
+    // Asked how this phone reaches the computer's space: its manual sync file, no folder here.
     const storage = within(await form.findByTestId("sync-join-storage"));
-    expect(storage.getByRole("radio", { name: "WebDAV" })).toBeChecked();
-    expect(storage.getAllByRole("radio").map((choice) => choice.textContent)).toEqual(["WebDAV"]);
+    expect(storage.getByRole("radio", { name: "文件（手动）" })).toBeChecked();
+    expect(storage.getAllByRole("radio").map((choice) => choice.textContent)).toEqual(["文件（手动）", "Lockra 中继"]);
     expect(storage.queryByRole("radio", { name: "网盘文件夹" })).not.toBeInTheDocument();
     expect(form.queryByRole("alert")).not.toBeInTheDocument();
     expect(form.getByRole("button", { name: "加入" })).toBeDisabled();
-    await user.type(storage.getByLabelText("WebDAV 地址"), "https://dav.example.com/dav/");
-    await user.type(storage.getByLabelText("用户名"), "me");
-    await user.type(storage.getByLabelText("密码"), MOCK_STORAGE_SECRET);
+    await user.click(storage.getByRole("button", { name: "选择同步文件…" }));
     await user.type(form.getByLabelText("这台设备的主密码"), MOCK_PASSWORD);
     await user.click(form.getByRole("button", { name: "加入" }));
     expect(await screen.findByTestId("sync-status")).toHaveTextContent("已同步");
-    expect(screen.getByTestId("sync-storage")).toHaveTextContent("WebDAV · dav.example.com");
+    expect(screen.getByTestId("sync-storage")).toHaveTextContent("文件（手动）");
   });
 
   it("joins with a pasted invitation under this phone's own master password alone", async () => {
@@ -152,9 +139,7 @@ describe("sync on the phone", () => {
     const form = within(await screen.findByTestId("sync-join"));
     await user.click(form.getByRole("radio", { name: "恢复密钥" }));
     const join = form.getByRole("button", { name: "加入" });
-    await user.type(form.getByLabelText("WebDAV 地址"), "https://dav.example.com/lockra");
-    await user.type(form.getByLabelText("用户名"), "dav-user");
-    await user.type(form.getByLabelText("密码"), MOCK_STORAGE_SECRET);
+    await user.click(form.getByRole("button", { name: "选择同步文件…" }));
     await user.type(form.getByLabelText("恢复密钥"), "LKS1-not-a-key");
     await user.type(form.getByLabelText("这台设备的主密码"), "this phone's password");
     await user.click(join);

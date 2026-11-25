@@ -1,8 +1,8 @@
 # Lockra architecture
 
 The personal edition uses Electron on Windows and a Kotlin WebView host on Android, both backed
-by the existing Rust core and bridge. The six-field password interface retains the vault format
-and encrypted WebDAV protocol. The upstream Tauri shells and broader features described below
+by the existing Rust core and bridge. The six-field password interface retains the vault format.
+The upstream Tauri shells and broader features described below
 remain in the source tree; they are not the runtime hosts of the personal edition.
 
 ## Personal native hosts
@@ -44,9 +44,9 @@ crates/
   lockra-bridge    The wire contract: the UiCommand enum, dispatch, and the contract fixtures.
   lockra-sync      End-to-end encrypted sync, without I/O: the device snapshots and the keyrings
                    they carry, hybrid logical clocks, the last-writer-wins merge, one sync step.
-  lockra-remote    The sync's storage: over HTTP (S3-compatible or WebDAV, through OpenDAL; a
-                   Lockra relay, RelayStore, waited on by RelayWatch), or a folder a cloud drive
-                   keeps in sync (FolderStore, watched by FolderWatch).
+  lockra-remote    The sync's storage: over HTTP (S3-compatible, through OpenDAL; a Lockra relay,
+                   RelayStore, waited on by RelayWatch), or a folder a cloud drive keeps in sync
+                   (FolderStore, watched by FolderWatch).
   lockra-relay     The relay server, a binary of its own (docs/relay.md): keeps the snapshots of
                    spaces whose devices have no storage, opening none; never linked into the apps.
   lockra-autofill  Autofill's pure logic: URL matching (Public Suffix List, equivalent domains),
@@ -86,7 +86,7 @@ cheap handle; the shell injects the ports:
 | `Clock`                     | `SystemClock`                                                                     | `FakeClock`                         |
 | `CodeSink` (code frames)    | a Tauri `Channel`                                                                 | `RecordingSink`                     |
 | `Updater` (in-app update)   | tauri-plugin-updater (`src-tauri/src/updater.rs`), only in a packaged copy        | `FakeUpdater`, `NoUpdater`          |
-| `SyncTransport` (sync)      | lockra-remote: S3/WebDAV/relay over HTTPS, or a folder (`src-tauri/src/sync.rs`)  | `FakeTransport`, `NoSync`           |
+| `SyncTransport` (sync)      | lockra-remote: S3/relay over HTTPS, or a folder (`src-tauri/src/sync.rs`)         | `FakeTransport`, `NoSync`           |
 | `Biometrics` (unlock check) | Touch ID, Windows Hello via robius-authentication (`src-tauri/src/biometrics.rs`) | `FakeBiometrics`, `NoBiometrics`    |
 
 State machine: **NoVault → Locked → Unlocked**. Create or restore leads from NoVault to Unlocked;
@@ -302,8 +302,9 @@ a blocking thread; its answers stay in Rust:
   for at start and at every lock, never from a call of its own (the state reads it all the time).
 
 The sync storage is lockra-remote's, as on the desktop (the phone chooses no folder: a space in a
-computer's cloud drive folder is reached over the same drive's WebDAV, `sync_scan_join` carrying
-that storage when the invitation holds no storage; a relay is waited on as on the desktop),
+computer's cloud drive folder is joined with a storage of the phone's own that holds the same
+objects, `sync_scan_join` carrying that storage when the invitation holds no storage; a relay is
+waited on as on the desktop),
 except for the certificate authorities:
 on Android they are read from the files the system keeps them in (the platform verifier would need
 JNI glue in unsafe code; docs/security.md, "Sync"). The updater is `src/updater.rs`: it reads the

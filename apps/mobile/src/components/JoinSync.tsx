@@ -4,6 +4,7 @@ import {
   errorText,
   isLockraError,
   isSealedInvite,
+  isStorageFailure,
   storageComplete,
   storageConfig,
   withPreset,
@@ -53,7 +54,8 @@ export function JoinSync({
     (mode === "invite"
       ? invite.trim() !== "" && (!sealed || code.trim() !== "")
       : syncKey.trim() !== "") &&
-    (!withStorage || storageComplete(storage));
+    (!withStorage ||
+      (storageComplete(storage) && (storage.kind !== "file" || storage.file !== "")));
   const ownStorage = askStorage ? storageConfig(storage) : undefined;
   // A new vault's own password, typed twice: an invitation asks no other.
   const choosing = newVault && mode !== "key";
@@ -79,9 +81,9 @@ export function JoinSync({
         setAskSpace(true);
       if (isLockraError(failure) && failure.code === "sync_invite_needs_storage" && !askStorage) {
         setAskStorage(true);
-        // Most likely the drive's WebDAV.
+        // Most likely this space's manual sync file on this phone.
         setStorage((form) =>
-          form.kind === "webdav" ? form : withPreset(form, { kind: "webdav" }),
+          form.kind === "file" ? form : withPreset(form, { kind: "file" }),
         );
       }
       throw failure;
@@ -163,7 +165,8 @@ export function JoinSync({
             size="lg"
             form={storage}
             onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
-            webdavOnly
+            manualOnly
+            pickFile={() => backend.pickSyncFile()}
           />
           <Input
             size="lg"
@@ -185,7 +188,8 @@ export function JoinSync({
             size="lg"
             form={storage}
             onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
-            webdavOnly
+            manualOnly
+            pickFile={() => backend.pickSyncFile()}
           />
         </div>
       )}
@@ -238,11 +242,13 @@ export function JoinSync({
           autoComplete="off"
         />
       )}
-      {problem !== undefined && problem !== "sync_invite_needs_storage" && (
-        <p role="alert" className="text-[13px] text-danger">
-          {errorText(t, problem)}
-        </p>
-      )}
+      {problem !== undefined &&
+        problem !== "sync_invite_needs_storage" &&
+        !isStorageFailure(problem) && (
+          <p role="alert" className="text-[13px] text-danger">
+            {errorText(t, problem)}
+          </p>
+        )}
       <Button
         variant="primary"
         size="lg"

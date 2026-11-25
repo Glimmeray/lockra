@@ -65,10 +65,7 @@ describe("Settings › Sync", () => {
     await user.click(pane.getByTestId("sync-join-open"));
     const form = within(pane.getByTestId("sync-join"));
     await user.click(form.getByRole("radio", { name: "恢复密钥" }));
-    await user.click(form.getByRole("radio", { name: "WebDAV" }));
-    await user.type(form.getByLabelText("WebDAV 地址"), "https://dav.example.com/dav/");
-    await user.type(form.getByLabelText("用户名"), "me");
-    await user.type(form.getByLabelText("密码"), MOCK_STORAGE_SECRET);
+    await user.click(form.getByRole("button", { name: "选择同步文件…" }));
     await user.type(form.getByLabelText("恢复密钥"), MOCK_SYNC_KEY);
     // This vault's master password is checked first.
     await user.type(form.getByLabelText("这台设备的主密码"), "a wrong password");
@@ -100,7 +97,7 @@ describe("Settings › Sync", () => {
     ).toMatchObject({
       source: {
         type: "manual",
-        storage: { kind: "webdav", url: "https://dav.example.com/dav/", username: "me" },
+        storage: { kind: "file" },
         sync_key: MOCK_SYNC_KEY,
       },
     });
@@ -337,6 +334,33 @@ describe("Settings › Sync", () => {
 
   ;
 
+  it("shows a storage that refused access beside its fields, never under the master password", async () => {
+    const backend = new MockBackend({
+      entries: sampleEntries(),
+      sync: mockSyncSpace(),
+      settings: { locale: "zh-cn" },
+    });
+    const { user } = renderApp({ backend });
+    await ready();
+    const pane = await openSync(user);
+    await user.click(pane.getByTestId("sync-storage-edit"));
+    const storage = within(pane.getByTestId("sync-storage-form"));
+    await user.type(storage.getByLabelText("访问密钥"), "the wrong secret");
+    await user.type(storage.getByLabelText("主密码"), MOCK_PASSWORD);
+    await user.click(storage.getByRole("button", { name: "保存" }));
+    // The refusal is the storage's: it stands with the storage's fields, and says what to change.
+    expect(await storage.findByTestId("storage-error")).toHaveTextContent(
+      "存储服务拒绝访问，请检查访问密钥或密码",
+    );
+    expect(storage.getByTestId("storage-failure-hint")).toHaveTextContent("中国区域与全球区域");
+    expect(storage.getAllByRole("alert")).toHaveLength(1);
+    // A corrected storage saves the move.
+    await user.clear(storage.getByLabelText("访问密钥"));
+    await user.type(storage.getByLabelText("访问密钥"), MOCK_STORAGE_SECRET);
+    await user.type(storage.getByLabelText("主密码"), MOCK_PASSWORD);
+    await user.click(storage.getByRole("button", { name: "保存" }));
+    expect(pane.queryByTestId("sync-storage-form")).not.toBeInTheDocument();
+  });
 
   it("joins with a sealed invitation once its code is right", async () => {
     const { user, backend } = renderApp();

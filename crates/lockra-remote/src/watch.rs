@@ -62,7 +62,7 @@ pub fn watch(config: &StorageConfig, access: &SpaceAccess, dir: &str, changed: B
             FolderWatch::start(&place, changed).map(|w| Some(Watch::Folder(w)))
         }
         StorageConfig::Relay { url, .. } => RelayWatch::start(url, access, dir, changed).map(|w| Some(Watch::Relay(w))),
-        StorageConfig::S3 { .. } | StorageConfig::Webdav { .. } => Ok(None),
+        StorageConfig::S3 { .. } | StorageConfig::File { .. } | StorageConfig::Retired { .. } => Ok(None),
     }
 }
 
@@ -146,9 +146,8 @@ mod tests {
 
     #[test]
     fn only_a_folder_that_is_there_is_watched() {
-        let dav =
-            StorageConfig::Webdav { url: "https://dav.example.com/".into(), prefix: String::new(), username: "me".into(), password: "pw".to_owned().into() };
-        assert!(watch(&dav, &access(), "x/", Box::new(|| {})).unwrap().is_none(), "WebDAV tells nothing");
+        let manual = StorageConfig::File { path: std::env::temp_dir().join("space.lockrasync") };
+        assert!(watch(&manual, &access(), "x/", Box::new(|| {})).unwrap().is_none(), "a file tells nothing");
         let folder = tempfile::tempdir().unwrap();
         let missing = StorageConfig::Folder { path: folder.path().join("gone") };
         assert!(matches!(watch(&missing, &access(), "devices/", Box::new(|| {})), Err(SyncError::FolderMissing)));

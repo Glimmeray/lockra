@@ -329,8 +329,8 @@ for an empty clipboard), several are `several_accounts`, to go through the impor
 
 ## 9. Sync
 
-A sync space lives under the prefix the user chose on their storage (an S3-compatible bucket or a
-WebDAV folder), in a folder of the computer that a cloud drive's client keeps in sync (the folder
+A sync space lives under the prefix the user chose on their storage (an S3-compatible bucket, or a
+manual sync file), in a folder of the computer that a cloud drive's client keeps in sync (the folder
 is the place, no prefix), or on a Lockra relay, which keeps each space by its id ("The relay"
 below): one snapshot per device, and nothing else.
 
@@ -341,7 +341,8 @@ below): one snapshot per device, and nothing else.
 ```
 
 The same space can be reached both ways: a computer through its cloud drive's folder, a phone
-through the same drive's WebDAV, its prefix the folder's path in the drive. In a folder, a write
+through a storage of its own that holds the same objects, the drive's folder or an S3 bucket. In
+a folder, a write
 replaces the file atomically (a temporary `<name>.tmp` renamed over it) and keeps no copy beside
 it; files of the drive's own (conflicted copies, downloads in progress) are no object of the space
 and are not read. The folder's path is kept with every link on its way resolved when it is
@@ -371,7 +372,7 @@ Every object is framed like the container: `magic (8) | header length (u32 LE) |
 - **One writer per object.** A device writes only its own snapshot. Another device only deletes
   one (removing a device), and a device still in use writes its snapshot again. No object is
   shared: what the space holds is the merge of the snapshots, so no lock and no conditional write
-  is needed, and S3 and WebDAV behave alike.
+  is needed, and storage with and without conditions behaves alike.
 - **Keyrings.** A snapshot's `keyring` (Base64) is a keyring object, the device's own: the data
   key wrapped under HKDF-SHA256(salt = space id, ikm = Argon2id(that device's master password,
   `kdf`) ‖ sync key, info `lockra-sync v1 keyring`). It is sealed when the device creates or joins
@@ -480,7 +481,7 @@ note?, created_at, expires_at}}}`: an admitted space's token hash (hex), the adm
   A space the relay does not keep lists empty.
 - **Snapshots.** A read answers the bytes and their `ETag`: the first 16 bytes of their SHA-256 in
   hex, quoted. A write answers the new etag and honours `If-None-Match: *` and `If-Match: <etag>`
-  (`412` when they fail): unlike WebDAV, a relay holds a write's condition. Removing nothing is no
+  (`412` when they fail): a relay holds a write's condition. Removing nothing is no
   error (`204`). A name that is no device tag and `.lks`, and a space id not written as a lowercase
   UUID, are `404`.
 - **Refusals.** `413` for a snapshot larger than the relay keeps; `507` with `{"error": "full",

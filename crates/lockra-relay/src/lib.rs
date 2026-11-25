@@ -3,7 +3,7 @@
 //! docs/security.md "Sync").
 //!
 //! It is storage, not a participant. It holds the same end-to-end encrypted snapshots an S3 bucket
-//! or a WebDAV folder would, one per device, each written only by its device, and opens none of
+//! would, one per device, each written only by its device, and opens none of
 //! them: the data key that seals them never leaves the devices, and neither does the sync key. A
 //! space's devices show the relay an access token derived from their sync key, which it keeps
 //! only as a hash; the space is bound to it by its first write. What the relay sees is what any

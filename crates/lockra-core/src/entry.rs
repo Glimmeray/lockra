@@ -856,11 +856,14 @@ mod tests {
     fn a_sync_space_this_version_cannot_read_is_left_out_not_the_vault() {
         let mut data = VaultData::new();
         data.entries.push(Entry::from_auth(auth("otpauth://totp/A:b?secret=JBSWY3DPEHPK3PXP"), Origin::Uri, 1));
-        let storage = lockra_sync::StorageConfig::Webdav {
-            url: "https://dav.example.com/".into(),
+        let storage = lockra_sync::StorageConfig::S3 {
+            endpoint: "https://s3.example.com".into(),
+            region: "us-east-1".into(),
+            bucket: "lockra".into(),
             prefix: String::new(),
-            username: "me".into(),
-            password: Zeroizing::new("x".into()),
+            access_key_id: "AKID".into(),
+            secret_access_key: Zeroizing::new("x".into()),
+            path_style: true,
         };
         let sync_key = lockra_sync::SyncKey::generate().unwrap();
         let keys = lockra_sync::SpaceKeys::generate(sync_key.space_id()).unwrap();
@@ -877,12 +880,12 @@ mod tests {
         // The same for an empty keyring, as a build that defaulted it saved it.
         kept["local"]["sync"]["keyring"] = serde_json::json!("");
         assert!(VaultData::open(&serde_json::to_vec(&kept).unwrap()).unwrap().sync().is_none());
-        // And for a storage of a kind this version does not know, as Lockra up to 0.7.3 sees a
-        // cloud drive's folder.
+        // A storage this version does not know, or the WebDAV one it retired, stays readable as a
+        // retired place: the vault opens, and Settings › Sync asks where to go.
         let mut later: serde_json::Value = serde_json::from_slice(&data.to_bytes()).unwrap();
         later["local"]["sync"]["storage"] = serde_json::json!({ "kind": "a later kind", "path": "/x" });
         let opened = VaultData::open(&serde_json::to_vec(&later).unwrap()).unwrap();
-        assert!(opened.sync().is_none());
+        assert!(matches!(opened.sync().map(|s| s.storage.clone()), Some(lockra_sync::StorageConfig::Retired { .. })));
         assert_eq!(opened.entries, whole.entries);
         // A folder this version knows stays, with its path.
         let folder = lockra_sync::StorageConfig::Folder { path: std::env::temp_dir().join("Dropbox") };

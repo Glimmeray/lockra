@@ -17,7 +17,9 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::admin::{self, AdminAnswer, AdminRequest};
 use crate::api::{self, App};
 use crate::config::Config;
-use crate::store::{ROOT, Store};
+#[cfg(unix)]
+use crate::store::ROOT;
+use crate::store::Store;
 
 /// How long a client may take to send a request's head.
 const HEADER_TIMEOUT: Duration = Duration::from_secs(20);

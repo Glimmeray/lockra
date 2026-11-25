@@ -9,9 +9,9 @@ import {
   withPreset,
 } from "./storage-presets";
 
-// A new form starts on WebDAV, storage of one's own; these are the empty forms of the other kinds.
+// A new form starts on a manual sync file, storage of one's own; these are the empty forms of the
+// other kinds.
 const s3 = withPreset(emptyStorageForm(), { kind: "s3" });
-const dav = withPreset(s3, { kind: "webdav" });
 
 describe("storage presets", () => {
   it("make each S3 service's address from what is typed, with its addressing", () => {
@@ -60,28 +60,28 @@ describe("storage presets", () => {
     expect(withPreset({ ...s3, pathStyle: true }, { preset: "s3-custom" }).pathStyle).toBe(true);
   });
 
-  it("make each WebDAV service's address", () => {
-    expect(withPreset(dav, { preset: "jianguoyun" }).url).toBe("https://dav.jianguoyun.com/dav/");
-    const nextcloud = withPreset(dav, {
-      preset: "nextcloud",
-      host: "https://cloud.example.com/",
-      username: "me@example.com",
+  it("ask for nothing typed for a manual file or a folder", () => {
+    expect(PRESETS.file.fields).toEqual([]);
+    expect(PRESETS.folder.fields).toEqual([]);
+    expect(withPreset(emptyStorageForm(), { kind: "folder" })).toMatchObject({
+      kind: "folder",
+      preset: "folder",
     });
-    expect(nextcloud.url).toBe("https://cloud.example.com/remote.php/dav/files/me%40example.com/");
-    expect(withPreset(dav, { preset: "nextcloud", host: "cloud.example.com" }).url).toBe("");
-    expect(withPreset(dav, { preset: "synology", host: "nas.example.com" }).url).toBe(
-      "https://nas.example.com:5006/",
-    );
-    expect(withPreset(dav, { preset: "synology", host: "nas.example.com:443" }).url).toBe(
-      "https://nas.example.com:443/",
-    );
-    expect(withPreset(dav, { preset: "synology", host: " " }).url).toBe("");
+    // A manual file has no address: one a relay or an S3 service left does not stay.
+    expect(withPreset({ ...s3, url: "https://relay.example.com" }, { kind: "file" })).toMatchObject({
+      kind: "file",
+      preset: "file",
+      url: "",
+    });
+    expect(withPreset({ ...s3, kind: "file" }, { kind: "s3" }).preset).toBe("s3-custom");
   });
 
-  it("start on storage of one's own; a relay asks for the address of one's own", () => {
+  it("start on a manual sync file; a relay asks for the address of one's own", () => {
     const form = emptyStorageForm();
-    expect(form).toMatchObject({ kind: "webdav", preset: "webdav-custom", url: "" });
-    expect(storageComplete(form)).toBe(false);
+    expect(form).toMatchObject({ kind: "file", preset: "file", url: "" });
+    expect(storageComplete(form)).toBe(true);
+    expect(presetsOf("file").map((p) => p.id)).toEqual(["file"]);
+    expect(presetsOf("folder").map((p) => p.id)).toEqual(["folder"]);
     expect(presetsOf("relay").map((p) => p.id)).toEqual(["relay-custom"]);
     expect([startPreset("relay"), customPreset("relay")]).toEqual(["relay-custom", "relay-custom"]);
     // A relay starts on one's own, with its address still to type.
@@ -91,13 +91,10 @@ describe("storage presets", () => {
     const typed = withPreset(own, { url: " https://relay.example.com/ " });
     expect(storageConfig(typed)).toEqual({ kind: "relay", url: "https://relay.example.com/" });
     expect(storageComplete({ ...typed, url: " " })).toBe(false);
-    // A relay's address is no WebDAV address, nor the other way round.
-    expect(withPreset(typed, { kind: "webdav" })).toMatchObject({
-      preset: "webdav-custom",
-      url: "",
-    });
-    const fromDav = withPreset({ ...dav, url: "https://dav.example.com/" }, { kind: "relay" });
-    expect(fromDav).toMatchObject({ preset: "relay-custom", url: "" });
+    // A relay's address is not a manual file's, nor the other way round.
+    expect(withPreset(typed, { kind: "file" })).toMatchObject({ preset: "file", url: "" });
+    const fromFile = withPreset({ ...form, url: "https://relay.example.com/" }, { kind: "relay" });
+    expect(fromFile).toMatchObject({ preset: "relay-custom", url: "" });
     // Saved settings find their preset again.
     expect(detectPreset({ kind: "relay", url: "https://relay.example.com" }).preset).toBe(
       "relay-custom",
@@ -110,10 +107,11 @@ describe("storage presets", () => {
   });
 
   it("start a new kind on its custom preset and never keep another kind's", () => {
-    expect(dav.preset).toBe("webdav-custom");
-    expect(withPreset(dav, { kind: "s3" }).preset).toBe("s3-custom");
-    expect(withPreset(s3, { preset: "jianguoyun" }).preset).toBe("s3-custom");
-    expect(customPreset("webdav")).toBe("webdav-custom");
+    expect(emptyStorageForm().preset).toBe("file");
+    expect(withPreset(emptyStorageForm(), { kind: "s3" }).preset).toBe("s3-custom");
+    expect(withPreset(s3, { preset: "relay-custom" }).preset).toBe("s3-custom");
+    expect(customPreset("file")).toBe("file");
+    expect(customPreset("folder")).toBe("folder");
     expect(presetsOf("s3").map((p) => p.id)).toEqual([
       "aws",
       "aws-cn",
@@ -123,12 +121,6 @@ describe("storage presets", () => {
       "b2",
       "minio",
       "s3-custom",
-    ]);
-    expect(presetsOf("webdav").map((p) => p.id)).toEqual([
-      "jianguoyun",
-      "nextcloud",
-      "synology",
-      "webdav-custom",
     ]);
   });
 
@@ -157,8 +149,8 @@ describe("storage presets", () => {
     expect(storageComplete(filled)).toBe(true);
     expect(storageComplete({ ...filled, region: "cn-north-1" })).toBe(false);
     // A preset of the other kind counts as the custom one: the fields decide.
-    expect(storageComplete({ ...filled, preset: "jianguoyun" })).toBe(true);
-    expect(storageComplete({ ...filled, preset: "jianguoyun", region: "Any Region" })).toBe(true);
+    expect(storageComplete({ ...filled, preset: "folder" })).toBe(true);
+    expect(storageComplete({ ...filled, preset: "folder", region: "Any Region" })).toBe(true);
   });
 
   it("find the preset of saved settings, and only when it would make them again", () => {
@@ -187,7 +179,6 @@ describe("storage presets", () => {
     expect(detectPreset(view(`https://${account}.r2.cloudflarestorage.com`, "auto"))).toEqual({
       preset: "r2",
       account,
-      host: "",
     });
     expect(detectPreset(view(`https://${account}.r2.cloudflarestorage.com`, "eu")).preset).toBe(
       "s3-custom",
@@ -195,24 +186,17 @@ describe("storage presets", () => {
     expect(detectPreset(view("https://s3.eu-west-1.amazonaws.com", "x", true)).preset).toBe(
       "s3-custom",
     );
-    const webdav = (url: string, username = "me@example.com") => ({
-      kind: "webdav" as const,
-      url,
-      prefix: "lockra",
-      username,
+    // The place a space is kept in, when there is no address to match.
+    expect(detectPreset({ kind: "file" })).toEqual({ preset: "file", account: "" });
+    expect(detectPreset({ kind: "retired", was: "webdav" })).toEqual({ preset: "file", account: "" });
+    expect(detectPreset({ kind: "folder", path: "/home/me/Dropbox/Lockra" })).toEqual({
+      preset: "folder",
+      account: "",
     });
-    expect(detectPreset(webdav("https://dav.jianguoyun.com/dav")).preset).toBe("jianguoyun");
-    expect(
-      detectPreset(webdav("https://cloud.example.com/remote.php/dav/files/me%40example.com/")),
-    ).toEqual({ preset: "nextcloud", account: "", host: "cloud.example.com" });
-    expect(
-      detectPreset(webdav("https://cloud.example.com/remote.php/dav/files/someone/")).preset,
-    ).toBe("webdav-custom");
-    expect(
-      detectPreset(webdav("https://cloud.example.com/remote.php/dav/files/%E0%A4%A/", "%E0%A4%A"))
-        .preset,
-    ).toBe("nextcloud");
-    expect(detectPreset(webdav("https://nas.example.com:5006/")).preset).toBe("webdav-custom");
+    expect(detectPreset({ kind: "relay", url: "https://relay.example.com" })).toEqual({
+      preset: "relay-custom",
+      account: "",
+    });
   });
 
   it("start the form from saved settings on their preset, and make the same settings again", () => {
@@ -231,15 +215,9 @@ describe("storage presets", () => {
       ...view,
       secret_access_key: "s",
     });
-    const nextcloud = storageFormFrom({
-      kind: "webdav",
-      url: "https://cloud.example.com/remote.php/dav/files/me/",
-      prefix: "lockra",
-      username: "me",
-    });
-    expect(nextcloud).toMatchObject({ preset: "nextcloud", host: "cloud.example.com" });
-    expect(withPreset(nextcloud, {}).url).toBe(
-      "https://cloud.example.com/remote.php/dav/files/me/",
-    );
+    // A manual file is chosen anew: the form only shows that nothing is chosen yet.
+    const manual = storageFormFrom({ kind: "file" });
+    expect(manual).toMatchObject({ kind: "file", preset: "file", file: "", url: "" });
+    expect(withPreset(manual, {}).kind).toBe("file");
   });
 });

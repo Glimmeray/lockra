@@ -540,7 +540,7 @@ pub const COMMANDS: [&str; 74] = [
 /// (its status, its path on the clipboard, the file manager showing it, the release's package in the
 /// browser), and the end of a quick
 /// search (the window goes back where it was).
-pub const SHELL_COMMANDS: [&str; 23] = [
+pub const SHELL_COMMANDS: [&str; 26] = [
     "lockra_dispatch",
     "codes_subscribe",
     "codes_unsubscribe",
@@ -554,6 +554,9 @@ pub const SHELL_COMMANDS: [&str; 23] = [
     "export_items_file",
     "sync_key_save",
     "sync_pick_folder",
+    "sync_pick_file",
+    "sync_export_file",
+    "sync_import_file",
     "browser_enable",
     "browser_disable",
     "browser_status",
@@ -568,7 +571,7 @@ pub const SHELL_COMMANDS: [&str; 23] = [
 
 /// The Tauri commands of the phone shell: the dispatcher, the code stream, and the actions that
 /// open the photo picker, the file picker or the camera first; what they read stays in Rust.
-pub const PHONE_COMMANDS: [&str; 13] = [
+pub const PHONE_COMMANDS: [&str; 16] = [
     "lockra_dispatch",
     "codes_subscribe",
     "codes_unsubscribe",
@@ -581,6 +584,9 @@ pub const PHONE_COMMANDS: [&str; 13] = [
     "export_items_file",
     "sync_scan_join",
     "sync_key_save",
+    "sync_pick_file",
+    "sync_export_file",
+    "sync_import_file",
     "update_open_release",
 ];
 

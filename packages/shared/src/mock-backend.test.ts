@@ -599,16 +599,19 @@ describe("MockBackend", () => {
   it("backs up automatically before a space moves to a place that holds nothing of it", async () => {
     const backend = new MockBackend({ entries: sampleEntries(), now: () => Date.UTC(2026, 9, 2) });
     const { notices } = recorder(backend);
-    const webdav = (url: string): StorageConfig => ({
-      kind: "webdav",
-      url,
+    const where = (bucket: string): StorageConfig => ({
+      kind: "s3",
+      endpoint: "https://s3.example.com",
+      region: "us-east-1",
+      bucket,
       prefix: "",
-      username: "me",
-      password: MOCK_STORAGE_SECRET,
+      access_key_id: "AKID",
+      secret_access_key: MOCK_STORAGE_SECRET,
+      path_style: false,
     });
     await backend.dispatch({
       command: "sync_create",
-      storage: webdav("https://dav.example.com/dav/"),
+      storage: where("lockra"),
       password: MOCK_PASSWORD,
       device_name: "Laptop",
     });
@@ -618,17 +621,17 @@ describe("MockBackend", () => {
       command: "settings_set",
       settings: { ...settings, auto_backup: { ...settings.auto_backup, enabled: true } },
     });
-    const move = (url: string) =>
+    const move = (bucket: string) =>
       backend.dispatch({
         command: "sync_set_storage",
-        storage: webdav(url),
+        storage: where(bucket),
         password: MOCK_PASSWORD,
         move_here: true,
       });
     // Where the space is, nothing moves and nothing is backed up.
-    await move("https://dav.example.com/dav");
+    await move("lockra");
     expect(notices().filter((n) => n.type === "backup_written")).toHaveLength(0);
-    await move("https://dav.jianguoyun.com/dav/");
+    await move("lockra-elsewhere");
     expect(notices().filter((n) => n.type === "backup_written")).toEqual([
       {
         type: "backup_written",
@@ -637,7 +640,8 @@ describe("MockBackend", () => {
       },
     ]);
     expect((await backend.getState()).sync.space?.storage).toMatchObject({
-      url: "https://dav.jianguoyun.com/dav/",
+      kind: "s3",
+      bucket: "lockra-elsewhere",
     });
   });
 
@@ -696,36 +700,46 @@ describe("MockBackend", () => {
     expect((await backend.getState()).sync.space?.status.state).toBe("synced");
     await backend.dispatch({ command: "sync_rename_device", name: " \u0007 " });
     expect((await backend.getState()).sync.space?.device_name).toBe("Linux");
-    const webdav: StorageConfig = {
-      kind: "webdav",
-      url: "https://dav.example.com/dav/",
+    const elsewhere: StorageConfig = {
+      kind: "s3",
+      endpoint: "https://s3.example.com",
+      region: "us-east-1",
+      bucket: "lockra",
       prefix: "lockra",
-      username: "me",
-      password: MOCK_STORAGE_SECRET,
+      access_key_id: "AKID",
+      secret_access_key: MOCK_STORAGE_SECRET,
+      path_style: false,
     };
     // Another place holds nothing of the space: refused until the user confirms the move.
     expect(
       await errorCode(
-        backend.dispatch({ command: "sync_set_storage", storage: webdav, password: MOCK_PASSWORD }),
+        backend.dispatch({
+          command: "sync_set_storage",
+          storage: elsewhere,
+          password: MOCK_PASSWORD,
+        }),
       ),
     ).toBe("sync_space_not_found");
     expect((await backend.getState()).sync.space?.storage.kind).toBe("s3");
     await backend.dispatch({
       command: "sync_set_storage",
-      storage: webdav,
+      storage: elsewhere,
       password: MOCK_PASSWORD,
       move_here: true,
     });
     expect((await backend.getState()).sync.space?.storage).toEqual({
-      kind: "webdav",
-      url: "https://dav.example.com/dav/",
+      kind: "s3",
+      endpoint: "https://s3.example.com",
+      region: "us-east-1",
+      bucket: "lockra",
       prefix: "lockra",
-      username: "me",
+      access_key_id: "AKID",
+      path_style: false,
     });
     // The same place written another way, or the place it moved from: no move.
     await backend.dispatch({
       command: "sync_set_storage",
-      storage: { ...webdav, url: "https://dav.example.com/dav" },
+      storage: { ...elsewhere, endpoint: "https://s3.example.com/" },
       password: MOCK_PASSWORD,
     });
     await backend.dispatch({
@@ -736,7 +750,7 @@ describe("MockBackend", () => {
     expect((await backend.getState()).sync.space?.storage.kind).toBe("s3");
     await backend.dispatch({
       command: "sync_set_storage",
-      storage: webdav,
+      storage: elsewhere,
       password: MOCK_PASSWORD,
     });
 
@@ -757,11 +771,14 @@ describe("MockBackend", () => {
   it("joins a space from an invitation or the sync key, making a vault where there was none", async () => {
     const fresh = new MockBackend();
     const storage: StorageConfig = {
-      kind: "webdav",
-      url: "https://dav.example.com/dav/",
+      kind: "s3",
+      endpoint: "https://s3.example.com",
+      region: "us-east-1",
+      bucket: "lockra",
       prefix: "",
-      username: "me",
-      password: MOCK_STORAGE_SECRET,
+      access_key_id: "AKID",
+      secret_access_key: MOCK_STORAGE_SECRET,
+      path_style: false,
     };
     const join = (
       backend: MockBackend,
@@ -820,13 +837,10 @@ describe("MockBackend", () => {
     const own: JoinSource = { type: "invite", text: MOCK_SPACE_INVITE };
     expect(await errorCode(join(unlocked, own, "a wrong password"))).toBe("wrong_password");
     expect((await unlocked.getState()).sync.space?.storage.kind).toBe("relay");
+    // An invitation of a space in a manual file brings the key alone: this device's own file is
+    // what reaches it, so the mock takes it as a manual file.
     await join(unlocked, own);
-    expect((await unlocked.getState()).sync.space?.storage).toEqual({
-      kind: "webdav",
-      url: "https://dav.example.com/dav/",
-      prefix: "lockra",
-      username: "me@example.com",
-    });
+    expect((await unlocked.getState()).sync.space?.storage).toEqual({ kind: "file" });
     await unlocked.dispatch({ command: "vault_lock" });
     expect(await errorCode(join(unlocked, { type: "invite", text: "lockra-invite:1:abc" }))).toBe(
       "locked",
@@ -876,21 +890,17 @@ describe("MockBackend", () => {
     const invite = await windows.dispatch({ command: "sync_invite", password: MOCK_PASSWORD });
     expect(invite.includes_storage).toBe(false);
 
-    // A phone with the invitation alone is asked how it reaches the space, then joins over WebDAV.
+    // A phone with the invitation alone is asked how it reaches the space, then joins with its own
+    // manual file.
     const phone = new MockBackend({ phase: "no_vault", scan: invite.invite });
-    const dav: StorageConfig = {
-      kind: "webdav",
-      url: "https://dav.jianguoyun.com/dav/",
-      prefix: "我的坚果云/Lockra",
-      username: "me@example.com",
-      password: MOCK_STORAGE_SECRET,
-    };
+    const manual: StorageConfig = { kind: "file" };
     const texts = { prompt: "Point at it", cancel: "Cancel" };
     const join = { password: MOCK_PASSWORD, deviceName: "Phone" };
     expect(await errorCode(phone.scanJoin(texts, join))).toBe("sync_invite_needs_storage");
     expect((await phone.getState()).phase).toBe("no_vault");
-    expect(await phone.scanJoin(texts, { ...join, storage: dav })).toBe(true);
-    expect((await phone.getState()).sync.space?.storage.kind).toBe("webdav");
+    expect(await phone.pickSyncFile()).toBe("lockra-sync.lockrasync");
+    expect(await phone.scanJoin(texts, { ...join, storage: manual })).toBe(true);
+    expect((await phone.getState()).sync.space?.storage.kind).toBe("file");
     // The sealed text holds the key alone too.
     const mac = new MockBackend({ phase: "no_vault", folder: null });
     expect(await mac.pickSyncFolder()).toBeNull();

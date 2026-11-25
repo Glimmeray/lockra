@@ -85,6 +85,9 @@ const LOGIN_ITEM = { path: process.execPath, args: ["--hidden"] };
 
 const NATIVE_COMMANDS: Record<string, true> = {
   sync_pick_folder: true,
+  sync_pick_file: true,
+  sync_export_file: true,
+  sync_import_file: true,
   backup_pick_dir: true,
   import_pick_files: true,
   import_pick_key_file: true,
@@ -165,7 +168,8 @@ app.whenReady().then(async () => {
     const filters = options.kind === "images" ? [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }]
       : options.kind === "backup" ? [{ name: "Lockra backup", extensions: ["lockrabackup", "lockra"] }]
       : options.kind === "logins" ? [{ name: "Password exports", extensions: ["csv", "json", "1pux", "kdbx"] }]
-      : options.kind === "text" ? [{ name: "Text", extensions: ["txt"] }] : [];
+      : options.kind === "text" ? [{ name: "Text", extensions: ["txt"] }]
+      : options.kind === "sync" ? [{ name: "Lockra sync", extensions: ["lockrasync"] }] : [];
     if (options.save) {
       const result = await dialog.showSaveDialog(window!, { defaultPath: options.defaultPath, filters });
       return result.canceled ? null : result.filePath ?? null;

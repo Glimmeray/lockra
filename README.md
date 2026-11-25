@@ -43,7 +43,7 @@ passwords and the extension are new in 0.10.0.
 - **Every device**: one app for Windows, macOS and Linux (x64 and ARM64) and Android 8 or later,
   with the same design, eight themes, and Chinese and English. An iPhone and iPad app is planned.
 - **The same accounts everywhere**: end-to-end encrypted sync on storage of your own (an
-  S3-compatible bucket, a WebDAV folder or, between computers, a cloud drive folder) or through a
+  S3-compatible bucket, a manual sync file, or between computers a cloud drive folder) or through a
   Lockra relay that you run yourself. Each device encrypts before
   anything leaves it, so the storage or relay holds ciphertext only.
 - **Pairing by QR code**: a phone joins by scanning the computer's QR code, or by pasting its
@@ -112,7 +112,7 @@ made-up site; a sharper version plays on the [website](https://firlab.app/lockra
   screenshots, and joins your computers' sync by scanning a QR code. An iPhone and iPad app is
   planned ([platform notes](https://firlab.app/lockra/reference/platforms#android)).
 - **Sync**: end-to-end encrypted, between your computers and the Android app, through an
-  S3-compatible bucket, a WebDAV folder, a folder your cloud drive keeps in sync or, from 0.8.1, a
+  S3-compatible bucket, a manual sync file, a folder your cloud drive keeps in sync or, from 0.8.1, a
   Lockra relay ([below](#sync-relay)). A phone joins by scanning the computer's QR code. Whatever
   keeps the space sees encrypted files only
   ([sync guide](https://firlab.app/lockra/backup/sync)).
@@ -182,7 +182,7 @@ title bar ([updates](https://firlab.app/lockra/guide/updates)).
 
 ## Sync relay
 
-From 0.8.1, devices without an S3 bucket or WebDAV account can sync through a Lockra relay they
+From 0.8.1, devices without an S3 bucket can sync through a Lockra relay they
 run themselves. Every release carries `lockra-relay` for Linux (x64 and ARM64) with a systemd unit,
 and `deploy/relay/` also has a Docker Compose file that puts Caddy and its automatic HTTPS in front
 of it:

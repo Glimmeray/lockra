@@ -14,6 +14,7 @@ pub mod biometrics;
 pub mod browser;
 pub mod clipboard;
 pub mod code_identity;
+pub mod controller;
 #[cfg(unix)]
 pub mod handoff;
 pub mod keychain;
@@ -26,7 +27,6 @@ pub mod per_build;
 pub mod quick_access;
 pub mod sync;
 pub mod updater;
-pub mod controller;
 pub use controller::DesktopController;
 
 use std::path::PathBuf;
@@ -59,7 +59,7 @@ pub const DEV_BIOMETRIC_ENV: &str = "LOCKRA_DEV_BIOMETRIC";
 pub const MAIN_WINDOW: &str = "main";
 
 /// The shell's Tauri commands, in registration order (lockra-bridge `SHELL_COMMANDS`).
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 26] = [
     "lockra_dispatch",
     "codes_subscribe",
     "codes_unsubscribe",
@@ -73,6 +73,9 @@ pub const COMMANDS: [&str; 23] = [
     "export_items_file",
     "sync_key_save",
     "sync_pick_folder",
+    "sync_pick_file",
+    "sync_export_file",
+    "sync_import_file",
     "browser_enable",
     "browser_disable",
     "browser_status",
@@ -186,14 +189,7 @@ pub fn biometric_check() -> Arc<dyn Biometrics> {
 /// part of this constructor.
 pub fn start_host_controller(data_dir: PathBuf, config_dir: PathBuf, app_version: String) -> DesktopController {
     let clipboard: Arc<dyn Clipboard> = Arc::new(clipboard::ArboardClipboard::spawn());
-    let config = CoreConfig {
-        data_dir,
-        config_dir,
-        app_version,
-        kdf: KdfCost::DEFAULT,
-        platform: Platform::current(),
-        features: Features::default(),
-    };
+    let config = CoreConfig { data_dir, config_dir, app_version, kdf: KdfCost::DEFAULT, platform: Platform::current(), features: Features::default() };
     let ports = Ports {
         secrets: secret_store(),
         clipboard: clipboard.clone(),
@@ -204,7 +200,6 @@ pub fn start_host_controller(data_dir: PathBuf, config_dir: PathBuf, app_version
     };
     DesktopController::start(config, ports)
 }
-
 
 /// Code frames into a Tauri channel.
 struct ChannelSink(Channel<CodesFrame>);
@@ -345,6 +340,36 @@ async fn sync_pick_folder<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>) 
     let Some(dir) = picked.and_then(to_path) else { return Ok(None) };
     core.sync_choose_folder(&dir)?;
     Ok(Some(dir.display().to_string()))
+}
+
+/// Choose the manual sync file of another device (an open dialog), keeping its bytes for the next
+/// setup, join or move that asks for a manual file. The file's name, to show, or `None`.
+#[tauri::command]
+async fn sync_pick_file<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>) -> Result<Option<String>, CoreError> {
+    let dialog = app.dialog().clone();
+    let picked = on_dialog_thread(move || dialog.file().add_filter("Lockra sync", &["lockrasync"]).blocking_pick_file()).await?;
+    let Some(path) = picked.and_then(to_path) else { return Ok(None) };
+    core.sync_choose_file(path).await.map(Some)
+}
+
+/// Write this space's manual sync file (a save dialog). Its name, or `None` when cancelled.
+#[tauri::command]
+async fn sync_export_file<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>) -> Result<Option<String>, CoreError> {
+    let dialog = app.dialog().clone();
+    let picked =
+        on_dialog_thread(move || dialog.file().add_filter("Lockra sync", &["lockrasync"]).set_file_name("lockra-sync.lockrasync").blocking_save_file()).await?;
+    let Some(path) = picked.and_then(to_path) else { return Ok(None) };
+    core.sync_export_file(path).await.map(Some)
+}
+
+/// Fold another device's manual sync file into this one (an open dialog); `false` when cancelled.
+#[tauri::command]
+async fn sync_import_file<R: Runtime>(app: AppHandle<R>, core: State<'_, Core>) -> Result<bool, CoreError> {
+    let dialog = app.dialog().clone();
+    let picked = on_dialog_thread(move || dialog.file().add_filter("Lockra sync", &["lockrasync"]).blocking_pick_file()).await?;
+    let Some(path) = picked.and_then(to_path) else { return Ok(false) };
+    core.sync_import_file(path).await?;
+    Ok(true)
 }
 
 /// Choose the automatic backup folder; the folder, or `None` when cancelled.
@@ -532,6 +557,9 @@ pub fn build_app<R: Runtime>(builder: tauri::Builder<R>, options: ShellOptions) 
             export_items_file,
             sync_key_save,
             sync_pick_folder,
+            sync_pick_file,
+            sync_export_file,
+            sync_import_file,
             browser::service::browser_enable,
             browser::service::browser_disable,
             browser::service::browser_status,

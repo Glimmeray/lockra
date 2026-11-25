@@ -3,7 +3,7 @@
 //! joining a space from the invitation another device shows, read with the camera: its text, which
 //! holds the storage's credentials (or a relay's address) and the sync key, goes from the camera to
 //! the core and never to the webview. The phone chooses no folder: a space in a computer's cloud
-//! drive folder is reached over the same drive's WebDAV.
+//! drive folder is joined with a storage of its own that holds the same objects.
 
 use std::sync::Arc;
 

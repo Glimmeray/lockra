@@ -27,9 +27,9 @@ Deleting a record requires confirmation. With sync enabled, the deletion reaches
 
 Unlock with the master password. Existing records that require extra verification still ask for the master password before showing or copying secrets. The personal edition has no biometric entry points.
 
-## WebDAV sync
+## Sync
 
-Create a sync space in **Settings › Sync**, enter the WebDAV address and credentials, and save the recovery key. Another device can join by pasting an invitation, or recover with the WebDAV settings and recovery key. The existing end-to-end encrypted protocol keeps ciphertext on the server.
+Create a sync space in **Settings › Sync**, choose **File (manual)** and a sync file, and save the recovery key. Another device can join by pasting an invitation, or with the same file and the recovery key. The existing end-to-end encrypted protocol keeps ciphertext on the storage.
 
 ## Personal-edition scope
 

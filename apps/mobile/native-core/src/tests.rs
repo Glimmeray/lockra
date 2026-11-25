@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
-use std::sync::mpsc::{self, Sender, Receiver as Messages};
-use std::time::{Duration, Instant};
 use lockra_core::ports::ClipboardImage;
+use std::sync::mpsc::{self, Receiver as Messages, Sender};
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 struct TestReceiver {
@@ -16,12 +16,21 @@ impl Receiver for TestReceiver {
     }
 }
 impl Clipboard for TestReceiver {
-    fn set_secret_text(&self, text: &str) -> Result<(), PortError> { *self.clipboard.lock() = Some(text.into()); Ok(()) }
-    fn text(&self) -> Result<Option<Zeroizing<String>>, PortError> { Ok(self.clipboard.lock().clone().map(Zeroizing::new)) }
-    fn image(&self) -> Result<Option<ClipboardImage>, PortError> { Ok(None) }
+    fn set_secret_text(&self, text: &str) -> Result<(), PortError> {
+        *self.clipboard.lock() = Some(text.into());
+        Ok(())
+    }
+    fn text(&self) -> Result<Option<Zeroizing<String>>, PortError> {
+        Ok(self.clipboard.lock().clone().map(Zeroizing::new))
+    }
+    fn image(&self) -> Result<Option<ClipboardImage>, PortError> {
+        Ok(None)
+    }
     fn clear_if(&self, expected: &str) -> Result<bool, PortError> {
         let mut text = self.clipboard.lock();
-        if text.as_deref() != Some(expected) { return Ok(false); }
+        if text.as_deref() != Some(expected) {
+            return Ok(false);
+        }
         *text = None;
         Ok(true)
     }
@@ -35,7 +44,9 @@ fn response(rx: &Messages<Value>, id: &str) -> (Value, Vec<Value>) {
     let mut events = Vec::new();
     loop {
         let value = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap();
-        if value["type"] == "response" && value["id"] == id { return (value, events); }
+        if value["type"] == "response" && value["id"] == id {
+            return (value, events);
+        }
         events.push(value);
     }
 }
@@ -79,11 +90,15 @@ fn login_six_fields_edit_reveal_copy_and_deletion_survive_restart() {
     // mapping as the phone's login form.
     let original = ["个人平台", "account-001", "alice", "original-login-password", "alice@example.com", "其他：初始备注"];
     let edited = ["个人平台（已编辑）", "account-002", "alice-updated", "edited-login-password!42", "updated@example.com", "其他：修改后保留的备注"];
-    session.dispatch("add".into(), json!({"command":"item_add", "draft": {
-        "title": original[0], "username": original[2],
-        "password": {"type":"set", "value":original[3]}, "email":original[4], "notes":original[5],
-        "fields":[{"label":"账号", "value":{"type":"set", "value":original[1]}, "hidden":false}]
-    }}).to_string());
+    session.dispatch(
+        "add".into(),
+        json!({"command":"item_add", "draft": {
+            "title": original[0], "username": original[2],
+            "password": {"type":"set", "value":original[3]}, "email":original[4], "notes":original[5],
+            "fields":[{"label":"账号", "value":{"type":"set", "value":original[1]}, "hidden":false}]
+        }})
+        .to_string(),
+    );
     let (added, mut events) = response(&rx, "add");
     assert_eq!(added["ok"], true);
     let id = added["value"]["id"].clone();
@@ -110,20 +125,33 @@ fn login_six_fields_edit_reveal_copy_and_deletion_survive_restart() {
         assert_eq!(item["fields"][0]["label"], "账号");
         assert_eq!(item["fields"][0]["value"], expected[1]);
         assert!(!listed.to_string().contains(expected[3]), "the list must not reveal the password");
-        let revealed = command(session, &rx, &format!("{prefix}-reveal"), json!({
-            "command":"item_reveal", "id":id, "parts":{"password":true,"notes":true,"fields":[account_id]}
-        }));
+        let revealed = command(
+            session,
+            &rx,
+            &format!("{prefix}-reveal"),
+            json!({
+                "command":"item_reveal", "id":id, "parts":{"password":true,"notes":true,"fields":[account_id]}
+            }),
+        );
         assert_eq!(revealed["ok"], true);
         assert_eq!(revealed["value"]["password"], expected[3]);
         assert_eq!(revealed["value"]["notes"], expected[5]);
         assert_eq!(revealed["value"]["fields"][0]["value"], expected[1]);
     };
     assert_login(&session, "created", original);
-    assert_eq!(command(&session, &rx, "edit", json!({"command":"item_update", "id":id, "patch": {
-        "title":edited[0], "username":edited[2], "email":edited[4],
-        "password":{"type":"set","value":edited[3]}, "notes":{"type":"set","value":edited[5]},
-        "fields":[{"id":account_id,"value":{"type":"set","value":edited[1]}}]
-    }}))["ok"], true);
+    assert_eq!(
+        command(
+            &session,
+            &rx,
+            "edit",
+            json!({"command":"item_update", "id":id, "patch": {
+                "title":edited[0], "username":edited[2], "email":edited[4],
+                "password":{"type":"set","value":edited[3]}, "notes":{"type":"set","value":edited[5]},
+                "fields":[{"id":account_id,"value":{"type":"set","value":edited[1]}}]
+            }})
+        )["ok"],
+        true
+    );
     assert_login(&session, "edited", edited);
     assert_eq!(command(&session, &rx, "remember", json!({"command":"device_unlock_enable"}))["error"]["code"], "keychain_unavailable");
     assert_eq!(command(&session, &rx, "lock", json!({"command":"vault_lock"}))["ok"], true);
@@ -148,7 +176,10 @@ fn login_six_fields_edit_reveal_copy_and_deletion_survive_restart() {
     let after_delete = Session::start(data, config, "3".into(), receiver, KdfCost::FAST_INSECURE).unwrap();
     assert_eq!(command(&after_delete, &rx, "unlock-deleted", json!({"command":"vault_unlock","password":"password123"}))["ok"], true);
     assert_eq!(command(&after_delete, &rx, "persistent-deletion", json!({"command":"items_list"}))["value"], json!([]));
-    assert_eq!(command(&after_delete, &rx, "deleted-reveal", json!({"command":"item_reveal","id":id,"parts":{"password":true}}))["error"]["code"], "item_not_found");
+    assert_eq!(
+        command(&after_delete, &rx, "deleted-reveal", json!({"command":"item_reveal","id":id,"parts":{"password":true}}))["error"]["code"],
+        "item_not_found"
+    );
 }
 
 #[test]

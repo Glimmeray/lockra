@@ -1,4 +1,4 @@
-// Create a password notebook or connect an existing WebDAV sync space.
+// Create a password notebook or connect an existing sync space.
 import { errorText, passwordLongEnough } from "@lockra/shared";
 import {
   Button,

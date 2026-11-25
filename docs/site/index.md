@@ -47,7 +47,7 @@ home:
             status: available
             link: /guide/install
           - title: Sync between your devices
-            body: End-to-end encrypted, on an S3-compatible bucket, a WebDAV folder or, between computers, a cloud drive folder of your own, or through a Lockra relay. Whatever keeps the space sees only encrypted files.
+            body: End-to-end encrypted, on an S3-compatible bucket, a manual sync file or, between computers, a cloud drive folder of your own, or through a Lockra relay. Whatever keeps the space sees only encrypted files.
             status: available
             link: /backup/sync
           - title: Sync through a Lockra relay
@@ -270,7 +270,7 @@ home:
         detail: Encrypted the same way. Automatic backups go only to the folder you chose; if that folder syncs, the encrypted file syncs with it.
       - name: Sync
         value: A relay or your own storage, if you turn it on
-        detail: Each device writes encrypted files to the Lockra relay, bucket or WebDAV folder you set up. None of them can read an account, a secret or a device name.
+        detail: Each device writes encrypted files to the Lockra relay, bucket or manual sync file you set up. None of them can read an account, a secret or a device name.
       - name: The network
         value: Updates and your sync
         detail: Lockra asks GitHub for the newest version when you check, or at start and every 4 hours while it runs if you turn on automatic updates; nothing from your accounts goes with it. There is no Lockra account or telemetry, and fonts and images ship with the app.
@@ -302,7 +302,7 @@ From version 0.10.0, Lockra keeps your logins beside the codes, in the same vaul
 
 ## Every device, in sync
 
-Lockra runs on Windows, macOS, Linux and Android, and sync keeps the same accounts, logins, groups and pinned accounts on all of them. Each device encrypts what it shares before it leaves; a relay you run, an S3-compatible bucket, a WebDAV folder or, between computers, a cloud drive folder keeps only that ciphertext. A phone joins by scanning the computer's QR code, and there is no Lockra account to create.
+Lockra runs on Windows, macOS, Linux and Android, and sync keeps the same accounts, logins, groups and pinned accounts on all of them. Each device encrypts what it shares before it leaves; a relay you run, an S3-compatible bucket, a manual sync file, or, between computers, a cloud drive folder keeps only that ciphertext. A phone joins by scanning the computer's QR code, and there is no Lockra account to create.
 
 <ScreenFigure src="/screens/devices-en-light.webp" dark="/screens/devices-en-dark.webp" width="1440" height="900" alt="Lockra on a computer and on a phone, showing the same accounts with the same codes." />
 

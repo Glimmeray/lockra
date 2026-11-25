@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The storage of a sync space: S3-compatible object storage or WebDAV over HTTPS (Apache OpenDAL), a folder a cloud drive keeps in sync, or a Lockra relay."
+description = "The storage of a sync space: S3-compatible object storage over HTTPS (Apache OpenDAL), a manual sync file, a folder a cloud drive keeps in sync, or a Lockra relay."
 publish = false
 
 [lints]

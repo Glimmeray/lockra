@@ -7,7 +7,7 @@ to check that a download is genuine, and where the browser extension comes from.
 
 The personal build uses a Windows Electron app and a native Android app. It stores platform,
 account, user name, password, email and other information, with search, copying, master-password
-locking and encrypted WebDAV sync. The packages are built locally; the public release packages
+locking and encrypted sync. The packages are built locally; the public release packages
 described below belong to the upstream edition.
 
 Run the Windows setup executable in `releases/windows`. On Android, install the signed APK from

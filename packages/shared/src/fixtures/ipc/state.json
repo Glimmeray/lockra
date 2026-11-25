@@ -1006,6 +1006,8 @@
         "key_saved": false,
         "keyring_pending": false,
         "keyring_unsealed": true,
+        "last_export_ms": 1789999880000,
+        "last_import_ms": 1789999820000,
         "last_sync_ms": 1789999940000,
         "rolled_back": [],
         "snapshot_warning": null,

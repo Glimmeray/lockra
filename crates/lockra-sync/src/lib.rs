@@ -1,11 +1,13 @@
-//! End-to-end encrypted multi-device sync over storage the user configures (S3-compatible, WebDAV,
-//! a cloud drive's folder, or a Lockra relay), docs/formats.md "Sync" and docs/security.md "Sync".
+//! End-to-end encrypted multi-device sync over storage the user configures (S3-compatible, a
+//! manual file, a cloud drive's folder, or a Lockra relay), docs/formats.md "Sync" and
+//! docs/security.md "Sync".
 //!
 //! A sync space lives under one prefix of the user's storage: one encrypted snapshot per device,
 //! each carrying a keyring that wraps the space's data key under that device's master password
 //! *and* a random sync key. Every device writes only its own snapshot and folds in the others'
 //! with a last-writer-wins merge over hybrid logical clock stamps: no object has two writers, so
-//! no lock and no conditional write is needed, and S3 and WebDAV behave alike. The storage sees
+//! no lock and no conditional write is needed, and storage with and without conditions behaves
+//! alike. The storage sees
 //! opaque objects whose names say nothing but the number of devices.
 //!
 //! This crate does no I/O: the storage is the [`RemoteStore`] trait (lockra-remote implements it
@@ -13,6 +15,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod bundle;
 mod clock;
 mod error;
 mod frame;
@@ -25,6 +28,7 @@ mod space;
 mod step;
 mod storage;
 
+pub use bundle::{MAX_BUNDLE_BYTES, MAX_BUNDLE_OBJECTS, MAX_PATH_BYTES, decode as decode_bundle, encode as encode_bundle};
 pub use clock::{Clock, Hlc};
 pub use error::SyncError;
 pub use invite::Invite;

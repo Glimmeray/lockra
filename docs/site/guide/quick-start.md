@@ -1,6 +1,6 @@
 # Quick start
 
-Save a password record, copy an individual field, and sync it between Windows and Android with WebDAV.
+Save a password record, copy an individual field, and sync it between Windows and Android with a manual sync file.
 
 ## Create the vault
 
@@ -19,11 +19,11 @@ The app opens on **Passwords**. Add a record with these six fields:
 
 Save the record. Search by platform, account or user name, select a record, then copy its user name, password or email with the corresponding button. Passwords are hidden until revealed. When editing an existing record, leaving its password unchanged preserves the saved secret.
 
-## Sync with WebDAV
+## Sync with a manual file
 
-Open **Settings › Sync** and configure your WebDAV storage. Create a sync space on the first device, then join that space on the other device using the existing space credentials. Use the same WebDAV location on both devices; creating two independent spaces does not connect them.
+Open **Settings › Sync**, choose **Start syncing** and pick **File (manual)**; choose where the file goes. On the other device, **Join an existing sync** (or **Change storage settings**) and choose the same file. Carry it between the devices with **Export sync file** and **Import sync file**; creating two independent spaces does not connect them.
 
-Sync after making a change, then sync on the other device to receive it. A connection error does not replace the locally saved record: restore the connection and retry. Local encryption remains enabled.
+Export after making a change, then import on the other device to receive it. A failed import does not replace the locally saved record: fix the file and retry. Local encryption remains enabled.
 
 ## Lock when you leave
 
@@ -31,7 +31,7 @@ Use **Lock** to lock the vault immediately. Adjust the idle lock time in setting
 
 ## Personal edition scope
 
-The personal interface focuses on password records and WebDAV. Authenticator codes, QR migration, browser integration, password generation, import, export and backup tools are not offered in its navigation. Existing vault data is kept in its original format.
+The personal interface focuses on password records and a manual sync file. Authenticator codes, QR migration, browser integration, password generation, import, export and backup tools are not offered in its navigation. Existing vault data is kept in its original format.
 
 ## Run the Windows Electron app from source
 

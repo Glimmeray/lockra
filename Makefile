@@ -86,7 +86,7 @@ smoke-browser: ## The extension in Chrome for Testing and Firefox paired with th
 	scripts/smoke-browser-linux.sh
 
 .PHONY: sync-it
-sync-it: ## The sync storage against an S3 gateway (versitygw) and a WebDAV server (rclone) in Docker
+sync-it: ## The sync storage against an S3 gateway (versitygw) in Docker
 	scripts/sync-it.sh
 
 .PHONY: smoke-sync

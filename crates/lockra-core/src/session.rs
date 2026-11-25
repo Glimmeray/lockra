@@ -14,8 +14,9 @@ use std::time::Duration;
 use data_encoding::BASE64;
 use lockra_otp::{OtpKind, base32, hotp, totp_window, uri};
 use lockra_sync::{
-    Invite, Outcome as SyncOutcome, RemoteStore, Space, SpaceAccess, SpaceKeys, StorageConfig, SyncError, SyncKey, SyncState, devices_dir, find_space, merge,
-    open_keyring, open_space, remove_device, seal_keyring, step, step_with,
+    Invite, MAX_BUNDLE_BYTES, MAX_BUNDLE_OBJECTS, MAX_OBJECT_BYTES, Outcome as SyncOutcome, RemoteStore, Space, SpaceAccess, SpaceKeys, StorageConfig,
+    SyncError, SyncKey, SyncState, decode_bundle, devices_dir, encode_bundle, find_space, merge, open_keyring, open_snapshot, open_space, remove_device,
+    seal_keyring, step, step_with,
 };
 use lockra_transfer::{Found, Item, Origin, bitwarden, csv_logins, detect, kdbx, microsoft, onepux, qr, text};
 use lockra_vault::{DeviceCheck, DeviceKey, DeviceSlot, FileKind, KdfCost, Opened, Sealed, read_header, write_atomic};
@@ -150,6 +151,9 @@ struct State {
     /// The folder the shell's dialog chose last for a sync space: the interface names it as "the
     /// folder chosen", never by its path.
     chosen_folder: Option<PathBuf>,
+    /// The manual sync file the shell's open dialog chose, waiting for `sync_join` or a move:
+    /// kept in memory only, never shown or handed to the webview.
+    chosen_sync_file: Option<PickedFile>,
     /// The watch on the storage the unlocked space is kept in, where the storage can tell (a
     /// folder of this computer, a relay).
     storage_watch: Option<SpaceWatch>,
@@ -271,6 +275,7 @@ impl Core {
             sync: SyncRuntime::default(),
             foreground: true,
             chosen_folder: None,
+            chosen_sync_file: None,
             storage_watch: None,
             items_rev: 0,
             browser: BrowserRuntime::default(),
@@ -518,11 +523,10 @@ impl Core {
             st.failed_attempts = 0;
             st.retry_at_ms = None;
             st.last_activity = Instant::now();
-            // A device of a sync space syncs as soon as it is unlocked.
-            if data.sync().is_some() {
-                st.sync.at = Some(Instant::now());
-            }
             st.phase = PhaseState::Unlocked(Box::new(Session::new(opened.sealed, data)));
+            // A device of a sync space syncs as soon as it is unlocked (a manual file waits for
+            // the user's export or import).
+            sync_due_now(&mut st);
             touch_items(&mut st);
         }
         self.changed();
@@ -637,7 +641,7 @@ impl Core {
             st.device_slot = session_device(&st);
             self.schedule_auto_backup(&mut st);
             if keyring.is_some() {
-                st.sync.at = Some(Instant::now());
+                sync_due_now(&mut st);
             }
         }
         if outcome == DeviceSlot::Dropped {
@@ -1524,12 +1528,10 @@ impl Core {
                     let entries = u32::try_from(session.data.entries.len()).unwrap_or(u32::MAX);
                     st.vault_id = Some(session.sealed.vault_id());
                     st.device_slot = false;
-                    // A vault file (not a backup) brings its sync space along.
-                    if session.data.sync().is_some() {
-                        st.sync.at = Some(Instant::now());
-                    }
                     st.phase = PhaseState::Unlocked(Box::new(session));
                     st.last_activity = Instant::now();
+                    // A vault file (not a backup) brings its sync space along.
+                    sync_due_now(&mut st);
                     touch_items(&mut st);
                     Some(Notice::Restored { entries })
                 }
@@ -1789,7 +1791,9 @@ impl Core {
     /// reason.
     pub async fn sync_create(&self, storage: StorageConfig, password: Zeroizing<String>, device: String) -> CoreResult<SyncKeyView> {
         let storage = self.resolve_storage(storage)?;
-        storage.validate().map_err(config_error)?;
+        if !matches!(storage, StorageConfig::File { ref path } if path.as_os_str().is_empty()) {
+            storage.validate().map_err(config_error)?;
+        }
         let (sealed, mut working, number) = {
             let st = self.lock();
             let session = unlocked(&st)?;
@@ -1809,6 +1813,11 @@ impl Core {
             Ok((keys, sync_key, keyring))
         })
         .await?;
+        let storage = self.fill_file_storage(storage, keys.space_id())?;
+        storage.validate().map_err(config_error)?;
+        if let StorageConfig::File { path } = &storage {
+            let _ = fs::remove_file(path);
+        }
         // Opened once the space has its key: a relay is shown the space's access.
         let remote = self.open_storage(&storage, &SpaceAccess::of(&sync_key))?;
         let mut space = SyncLocal::new(storage, &keys, &sync_key, device_name(&device, self.shared.config.platform), &keyring);
@@ -1865,6 +1874,10 @@ impl Core {
             }
             JoinSource::Manual { storage, sync_key } => (self.resolve_storage(storage)?, SyncKey::from_text(&sync_key).map_err(|e| sync_error(&e))?, None),
         };
+        if !matches!(storage, StorageConfig::File { ref path } if path.as_os_str().is_empty()) {
+            storage.validate().map_err(config_error)?;
+        }
+        let storage = self.fill_file_storage(storage, sync_key.space_id())?;
         storage.validate().map_err(config_error)?;
         let (existing, number, same_space) = {
             let st = self.lock();
@@ -1894,7 +1907,19 @@ impl Core {
             (None, _) => {}
         }
         if let Some((keys, access)) = same_space {
-            return self.take_storage(storage, keys, &access, number, false).await;
+            if storage.is_file() && !self.seed_sync_file(&storage)? {
+                return Err(ErrorCode::SyncFileNotChosen.into());
+            }
+            let file = storage.is_file();
+            self.take_storage(storage, keys, &access, number, false).await?;
+            if file {
+                // A manual file runs when the user joins, exports or imports it: never on a timer.
+                self.sync_manual_run().await?;
+            }
+            return Ok(());
+        }
+        if storage.is_file() && !self.seed_sync_file(&storage)? {
+            return Err(ErrorCode::SyncFileNotChosen.into());
         }
         let remote = self.open_storage(&storage, &SpaceAccess::of(&sync_key))?;
         let space_id = sync_key.space_id();
@@ -1949,11 +1974,17 @@ impl Core {
         .await?;
         let mut space = SyncLocal::new(storage, &keys, &sync_key, device_name(&device, self.shared.config.platform), &keyring);
         space.keyring_unsealed = unsealed;
+        let file = space.storage.is_file();
         match (existing.as_ref().map(Sealed::vault_id), sealed) {
-            (Some(vault_id), _) => self.join_space(vault_id, space, remote),
-            (None, Some(sealed)) => self.create_joined(sealed, space, remote),
-            (None, None) => Err(ErrorCode::Internal.into()),
+            (Some(vault_id), _) => self.join_space(vault_id, space, remote)?,
+            (None, Some(sealed)) => self.create_joined(sealed, space, remote)?,
+            (None, None) => return Err(ErrorCode::Internal.into()),
         }
+        if file {
+            // A manual file runs when the user joins, exports or imports it: never on a timer.
+            self.sync_manual_run().await?;
+        }
+        Ok(())
     }
 
     /// Record `space` in the unlocked vault `vault_id`; the first run follows.
@@ -1971,7 +2002,7 @@ impl Core {
             session.data.local_mut().sync = Some(space);
             self.save(&mut st, false, |s| s.data.local_mut().sync = None)?;
             st.sync.remote = Some(cache);
-            st.sync.at = Some(Instant::now());
+            sync_due_now(&mut st);
         }
         self.changed();
         Ok(())
@@ -1995,7 +2026,7 @@ impl Core {
             st.last_activity = Instant::now();
             touch_items(&mut st);
             st.sync.remote = Some(cache);
-            st.sync.at = Some(Instant::now());
+            sync_due_now(&mut st);
         }
         self.changed();
         Ok(())
@@ -2017,10 +2048,8 @@ impl Core {
         let cost = self.shared.config.kdf;
         blocking(move || {
             let sync_key = SyncKey::from_text(&sync_key).map_err(|e| sync_error(&e))?;
-            // A folder of this computer is of no use elsewhere: the keys go alone. A WebDAV address
-            // goes as every Lockra reads it.
-            let storage = storage.without_final_slash();
-            let includes_storage = !storage.is_folder();
+            // A folder or a manual file of this computer is of no use elsewhere: the keys go alone.
+            let includes_storage = !storage.is_folder() && !storage.is_file();
             let relay = storage.is_relay();
             let invite = Invite { storage: includes_storage.then_some(storage), sync_key, keys: Some(keys) };
             let text = invite.to_text();
@@ -2116,7 +2145,7 @@ impl Core {
                 if saved.is_err() {
                     return;
                 }
-                st.sync.at = Some(Instant::now());
+                sync_due_now(&mut st);
             }
             core.changed();
         });
@@ -2200,7 +2229,9 @@ impl Core {
         move_here: bool,
     ) -> CoreResult<()> {
         let storage = self.resolve_storage(storage)?;
-        storage.validate().map_err(config_error)?;
+        if !matches!(storage, StorageConfig::File { ref path } if path.as_os_str().is_empty()) {
+            storage.validate().map_err(config_error)?;
+        }
         let (keys, access, device) = {
             let st = self.lock();
             let session = unlocked(&st)?;
@@ -2208,7 +2239,18 @@ impl Core {
             (sync.keys().map_err(|e| sync_error(&e))?, sync.access().map_err(|e| sync_error(&e))?, session.data.device())
         };
         self.confirm_presence(password, reason).await?;
-        self.take_storage(storage, keys, &access, device, move_here).await
+        let storage = self.fill_file_storage(storage, keys.space_id())?;
+        storage.validate().map_err(config_error)?;
+        if storage.is_file() && !self.seed_sync_file(&storage)? && !move_here {
+            return Err(ErrorCode::SyncFileNotChosen.into());
+        }
+        let file = storage.is_file();
+        self.take_storage(storage, keys, &access, device, move_here).await?;
+        if file {
+            // A manual file runs when the user joins, exports or imports it: never on a timer.
+            self.sync_manual_run().await?;
+        }
+        Ok(())
     }
 
     /// Take `storage` for this device's space, presence already proved: where the space is (one of
@@ -2243,7 +2285,7 @@ impl Core {
                 }
             })?;
             st.sync.remote = Some(cache);
-            st.sync.at = Some(Instant::now());
+            sync_due_now(&mut st);
         }
         self.changed();
         Ok(())
@@ -2262,7 +2304,7 @@ impl Core {
                     sync.device_name = previous;
                 }
             })?;
-            st.sync.at = Some(Instant::now());
+            sync_due_now(&mut st);
         }
         self.changed();
         Ok(())
@@ -2300,9 +2342,159 @@ impl Core {
             }
             st.sync.rolled_back.retain(|t| t != tag);
             st.sync.unreadable.retain(|t| t != tag);
-            st.sync.at = Some(Instant::now());
+            sync_due_now(&mut st);
         }
         self.changed();
+        Ok(())
+    }
+
+    /// One run for a manual file, awaited: the data Settings › Sync shows changes by `changed`,
+    /// and a failure is answered with its code. No next run is scheduled.
+    async fn sync_manual_run(&self) -> CoreResult<SyncOutcome> {
+        {
+            let mut st = self.lock();
+            let session = unlocked(&st)?;
+            let sync = session.data.sync().ok_or(ErrorCode::SyncOff)?;
+            if !sync.storage.is_file() {
+                return Err(ErrorCode::SyncOff.into());
+            }
+            if st.sync.busy {
+                return Err(ErrorCode::SyncBusy.into());
+            }
+            st.sync.busy = true;
+            st.sync.status = SyncStatus::Syncing;
+        }
+        self.changed();
+        let (brought, result) = self.sync_once().await;
+        let now = self.now_ms();
+        if brought.any() {
+            let devices = result.as_ref().map(|outcome| outcome.brought.clone()).unwrap_or_default();
+            self.notice(brought.notice(devices));
+        }
+        {
+            let mut st = self.lock();
+            match &result {
+                Ok(outcome) => {
+                    st.sync.status = SyncStatus::Synced { at_ms: now };
+                    st.sync.rolled_back.clone_from(&outcome.rolled_back);
+                    st.sync.unreadable.clone_from(&outcome.unreadable);
+                    st.sync.own_bytes = outcome.own_bytes;
+                }
+                Err(error) => st.sync.status = SyncStatus::Failed { code: sync_error(error).code, at_ms: now },
+            }
+            st.sync.busy = false;
+            st.sync.last_run = Some(Instant::now());
+            st.sync.at = None;
+        }
+        self.changed();
+        result.map_err(|error| sync_error(&error))
+    }
+
+    /// The space's snapshots as a manual sync file, after a run that writes this device's own.
+    pub async fn sync_export_bytes(&self) -> CoreResult<Zeroizing<Vec<u8>>> {
+        let (space_id, storage, access, device) = {
+            let st = self.lock();
+            let session = unlocked(&st)?;
+            let sync = session.data.sync().ok_or(ErrorCode::SyncOff)?;
+            if !sync.storage.is_file() {
+                return Err(ErrorCode::SyncOff.into());
+            }
+            (sync.space_id, sync.storage.clone(), sync.access().map_err(|e| sync_error(&e))?, session.data.device())
+        };
+        let _ = device;
+        self.sync_manual_run().await?;
+        let remote = self.space_storage(space_id, &storage, &access).map_err(|e| sync_error(&e))?;
+        let dir = devices_dir(storage.prefix(), space_id);
+        let mut objects = std::collections::BTreeMap::new();
+        for meta in remote.list(&dir).await.map_err(|e| sync_error(&e))? {
+            if meta.size > MAX_OBJECT_BYTES {
+                return Err(ErrorCode::SyncFileTooLarge.into());
+            }
+            let path = format!("{dir}{}", meta.name);
+            if let Some((bytes, _)) = remote.get(&path).await.map_err(|e| sync_error(&e))? {
+                objects.insert(path, bytes);
+            }
+        }
+        let bytes = encode_bundle(&objects).map_err(|e| match e {
+            SyncError::TooLarge(_) => CoreError::from(ErrorCode::SyncFileTooLarge),
+            _ => CoreError::from(ErrorCode::SyncFileInvalid),
+        })?;
+        {
+            let mut st = self.lock();
+            if let PhaseState::Unlocked(session) = &mut st.phase
+                && let Some(sync) = session.data.sync_mut().filter(|s| s.space_id == space_id)
+            {
+                sync.last_export_ms = Some(self.now_ms());
+            }
+            self.save(&mut st, false, |_| {})?;
+        }
+        self.changed();
+        Ok(Zeroizing::new(bytes))
+    }
+
+    /// Fold a manual sync file another device exported into this one, then run: this device's
+    /// snapshot joins the file in its own place. Only snapshots of this space open; an older
+    /// snapshot of a device never replaces a newer one already here.
+    pub async fn sync_import_bytes(&self, _name: String, bytes: Zeroizing<Vec<u8>>) -> CoreResult<()> {
+        let (space_id, storage, keys, access, device) = {
+            let st = self.lock();
+            let session = unlocked(&st)?;
+            let sync = session.data.sync().ok_or(ErrorCode::SyncOff)?;
+            // Only a manual file takes an import: every other storage syncs on its own.
+            if !sync.storage.is_file() {
+                return Err(ErrorCode::SyncOff.into());
+            }
+            (sync.space_id, sync.storage.clone(), sync.keys().map_err(|e| sync_error(&e))?, sync.access().map_err(|e| sync_error(&e))?, session.data.device())
+        };
+        if bytes.len() as u64 > MAX_BUNDLE_BYTES {
+            return Err(ErrorCode::SyncFileTooLarge.into());
+        }
+        let objects = decode_bundle(&bytes).map_err(|e| match e {
+            SyncError::TooLarge(_) => CoreError::from(ErrorCode::SyncFileTooLarge),
+            _ => CoreError::from(ErrorCode::SyncFileInvalid),
+        })?;
+        if objects.len() > MAX_BUNDLE_OBJECTS {
+            return Err(ErrorCode::SyncFileInvalid.into());
+        }
+        let remote = self.space_storage(space_id, &storage, &access).map_err(|e| sync_error(&e))?;
+        let dir = devices_dir(storage.prefix(), space_id);
+        let own = keys.device_tag(device);
+        let mut found = false;
+        for (path, data) in objects {
+            let Some(name) = path.strip_prefix(&dir) else { continue };
+            let Some(tag) = name.strip_suffix(".lks") else { continue };
+            if tag.is_empty() || name.contains('/') {
+                continue;
+            }
+            found = true;
+            if tag == own {
+                continue;
+            }
+            let snapshot = open_snapshot(&keys, tag, &data).map_err(|_| CoreError::from(ErrorCode::SyncFileInvalid))?;
+            if data.len() as u64 > MAX_OBJECT_BYTES {
+                return Err(ErrorCode::SyncFileTooLarge.into());
+            }
+            let newer = match remote.get(&path).await.map_err(|e| sync_error(&e))? {
+                Some((local, _)) => open_snapshot(&keys, tag, &local).map_or(true, |local| snapshot.seq > local.seq),
+                None => true,
+            };
+            if newer {
+                remote.put(&path, data, lockra_sync::PutCondition::Always).await.map_err(|e| sync_error(&e))?;
+            }
+        }
+        if !found {
+            return Err(ErrorCode::SyncFileWrongSpace.into());
+        }
+        {
+            let mut st = self.lock();
+            if let PhaseState::Unlocked(session) = &mut st.phase
+                && let Some(sync) = session.data.sync_mut().filter(|s| s.space_id == space_id)
+            {
+                sync.last_import_ms = Some(self.now_ms());
+            }
+            self.save(&mut st, false, |_| {})?;
+        }
+        self.sync_manual_run().await?;
         Ok(())
     }
 
@@ -2315,7 +2507,7 @@ impl Core {
             if std::mem::replace(&mut st.foreground, foreground) == foreground || !foreground || st.sync.busy {
                 return;
             }
-            if !matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some()) {
+            if !matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some_and(|s| !s.storage.is_file())) {
                 return;
             }
             let now = Instant::now();
@@ -2375,8 +2567,57 @@ impl Core {
         Ok(())
     }
 
-    /// The storage the interface asked for: a folder only as "the folder chosen" (no path), which
-    /// the dialog's choice fills in. A path from the interface is never taken (docs/security.md).
+    /// The manual sync file the shell's open dialog chose (bytes; no path reaches the webview),
+    /// kept for the next `sync_join` or move to a manual file.
+    pub fn sync_choose_file_bytes(&self, name: String, bytes: Zeroizing<Vec<u8>>) -> CoreResult<()> {
+        if bytes.is_empty() {
+            return Err(ErrorCode::SyncFileNotChosen.into());
+        }
+        if bytes.len() as u64 > MAX_BUNDLE_BYTES {
+            return Err(ErrorCode::SyncFileTooLarge.into());
+        }
+        self.lock().chosen_sync_file = Some(PickedFile { name, bytes });
+        Ok(())
+    }
+
+    /// The manual sync file the shell's open dialog chose, at `path`: its name, to show. The
+    /// bytes go where `sync_choose_file_bytes` keeps them (no path reaches the webview).
+    pub async fn sync_choose_file(&self, path: PathBuf) -> CoreResult<String> {
+        let (name, bytes) = blocking(move || {
+            let bytes = fs::read(&path).map_err(|_| CoreError::from(ErrorCode::SyncFileMissing))?;
+            Ok((file_name(&path), Zeroizing::new(bytes)))
+        })
+        .await?;
+        self.sync_choose_file_bytes(name.clone(), bytes)?;
+        Ok(name)
+    }
+
+    /// The space's snapshots as a manual sync file, written where the shell's save dialog chose:
+    /// its name. The bundle is ciphertext, and written as an export is (owner only, no sibling
+    /// copy the user's cloud drive would carry).
+    pub async fn sync_export_file(&self, path: PathBuf) -> CoreResult<String> {
+        let bytes = self.sync_export_bytes().await?;
+        let name = file_name(&path);
+        blocking(move || {
+            write_private(&path, &bytes).map_err(|_| CoreError::from(ErrorCode::IoFailed))?;
+            Ok(name)
+        })
+        .await
+    }
+
+    /// Fold the manual sync file at `path` (the shell's open dialog) into this device.
+    pub async fn sync_import_file(&self, path: PathBuf) -> CoreResult<()> {
+        let (name, bytes) = blocking(move || {
+            let bytes = fs::read(&path).map_err(|_| CoreError::from(ErrorCode::SyncFileMissing))?;
+            Ok((file_name(&path), Zeroizing::new(bytes)))
+        })
+        .await?;
+        self.sync_import_bytes(name, bytes).await
+    }
+
+    /// The storage the interface asked for: a folder or a manual file only as "the one chosen"
+    /// (no path), which the dialog fills in. A path from the interface is never taken
+    /// (docs/security.md).
     fn resolve_storage(&self, storage: StorageConfig) -> CoreResult<StorageConfig> {
         match storage {
             StorageConfig::Folder { path } if path.as_os_str().is_empty() => {
@@ -2387,8 +2628,44 @@ impl Core {
                 tracing::warn!("the interface named a folder; only the dialog does");
                 Err(ErrorCode::Internal.into())
             }
+            StorageConfig::File { path } if path.as_os_str().is_empty() => Ok(StorageConfig::File { path }),
+            StorageConfig::File { .. } => {
+                tracing::warn!("the interface named a file; only the shell does");
+                Err(ErrorCode::Internal.into())
+            }
+            StorageConfig::Retired { .. } => Err(ErrorCode::SyncStorageRetired.into()),
             other => Ok(other),
         }
+    }
+
+    /// A manual file at its place under the data directory, made once the space has its id.
+    fn fill_file_storage(&self, storage: StorageConfig, space_id: Uuid) -> CoreResult<StorageConfig> {
+        let StorageConfig::File { path } = &storage else { return Ok(storage) };
+        if !path.as_os_str().is_empty() {
+            return Ok(storage);
+        }
+        let dir = self.shared.config.data_dir.join("sync");
+        fs::create_dir_all(&dir).map_err(|_| CoreError::from(ErrorCode::IoFailed))?;
+        restrict_dir(&dir);
+        Ok(StorageConfig::File { path: dir.join(format!("{space_id}.lockrasync")) })
+    }
+
+    /// Write the file the dialog chose to the space's place; `false` when none was chosen.
+    fn seed_sync_file(&self, storage: &StorageConfig) -> CoreResult<bool> {
+        let StorageConfig::File { path } = storage else { return Ok(true) };
+        let Some(file) = self.lock().chosen_sync_file.take() else { return Ok(false) };
+        if file.bytes.is_empty() {
+            return Err(ErrorCode::SyncFileNotChosen.into());
+        }
+        if file.bytes.len() as u64 > MAX_BUNDLE_BYTES {
+            return Err(ErrorCode::SyncFileTooLarge.into());
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|_| CoreError::from(ErrorCode::IoFailed))?;
+            restrict_dir(parent);
+        }
+        write_atomic(path, &file.bytes).map_err(|_| CoreError::from(ErrorCode::IoFailed))?;
+        Ok(true)
     }
 
     fn open_storage(&self, storage: &StorageConfig, access: &SpaceAccess) -> CoreResult<Arc<dyn RemoteStore>> {
@@ -2399,7 +2676,8 @@ impl Core {
     fn start_sync(&self) {
         {
             let mut st = self.lock();
-            if !matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some()) {
+            // A manual file runs when the user exports or imports it, never on a timer.
+            if !matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some_and(|s| !s.storage.is_file())) {
                 return;
             }
             st.sync.at = None;
@@ -2461,17 +2739,27 @@ impl Core {
                     st.sync.busy = false;
                     st.sync.last_run = Some(Instant::now());
                     if configured && st.sync.at.is_none() {
-                        // A failed run waits the long interval, in front too. A folder on this
-                        // computer costs nothing to look at: its intervals are shorter.
+                        // A manual file only changes when the user exports or imports it: no
+                        // timer runs it. A failed run waits the long interval, in front too. A
+                        // folder on this computer costs nothing to look at: its intervals are
+                        // shorter.
                         let synced = matches!(st.sync.status, SyncStatus::Synced { .. });
-                        let folder = matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some_and(|s| s.storage.is_folder()));
-                        let interval = match (synced && st.foreground, folder) {
-                            (true, true) => SYNC_INTERVAL_FOLDER_FOREGROUND,
-                            (true, false) => SYNC_INTERVAL_FOREGROUND,
-                            (false, true) => SYNC_INTERVAL_FOLDER,
-                            (false, false) => SYNC_INTERVAL,
+                        let storage = match &st.phase {
+                            PhaseState::Unlocked(session) => session.data.sync().map(|s| s.storage.clone()),
+                            _ => None,
                         };
-                        st.sync.at = Some(Instant::now() + interval);
+                        if storage.as_ref().is_some_and(StorageConfig::is_file) {
+                            st.sync.at = None;
+                        } else {
+                            let folder = storage.as_ref().is_some_and(StorageConfig::is_folder);
+                            let interval = match (synced && st.foreground, folder) {
+                                (true, true) => SYNC_INTERVAL_FOLDER_FOREGROUND,
+                                (true, false) => SYNC_INTERVAL_FOREGROUND,
+                                (false, true) => SYNC_INTERVAL_FOLDER,
+                                (false, false) => SYNC_INTERVAL,
+                            };
+                            st.sync.at = Some(Instant::now() + interval);
+                        }
                     }
                 }
                 again
@@ -3252,8 +3540,16 @@ fn watched(storage: &StorageConfig) -> bool {
 }
 
 fn schedule_sync(st: &mut State) {
-    if matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some()) {
+    if matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some_and(|s| !s.storage.is_file())) {
         st.sync.at = Some(Instant::now() + SYNC_DEBOUNCE);
+    }
+}
+
+/// A run is due now, for a space that syncs on its own: a manual file changes only when the user
+/// exports or imports it, so it never runs on a timer.
+fn sync_due_now(st: &mut State) {
+    if matches!(&st.phase, PhaseState::Unlocked(session) if session.data.sync().is_some_and(|s| !s.storage.is_file())) {
+        st.sync.at = Some(Instant::now());
     }
 }
 
@@ -3267,6 +3563,8 @@ fn sync_view(st: &State, app_version: &str) -> SyncView {
             devices: sync.devices(own_tag, app_version),
             status: st.sync.status.clone(),
             last_sync_ms: sync.last_sync_ms,
+            last_export_ms: sync.last_export_ms,
+            last_import_ms: sync.last_import_ms,
             rolled_back: st.sync.rolled_back.clone(),
             unreadable: st.sync.unreadable.clone(),
             keyring_pending: sync.keyring_pending(),

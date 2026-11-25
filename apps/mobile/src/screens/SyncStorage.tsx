@@ -4,6 +4,7 @@ import {
   errorText,
   formSummary,
   isLockraError,
+  isStorageFailure,
   storageComplete,
   storageConfig,
   storageFormFrom,
@@ -31,7 +32,10 @@ export function SyncStorage({ space }: { space: SyncSpaceView }) {
   // Settings that point where the space is not yet, kept with the password while the move is asked.
   const [moving, setMoving] = useState<StorageConfig | null>(null);
   const submit = useSubmit();
-  const ready = storageComplete(form) && password !== "";
+  const ready =
+    storageComplete(form) &&
+    (form.kind !== "file" || form.file !== "") &&
+    password !== "";
   const failure = shown(submit.error);
   const save = async (storage: StorageConfig, move: boolean) => {
     const presence = { password };
@@ -80,7 +84,8 @@ export function SyncStorage({ space }: { space: SyncSpaceView }) {
           size="lg"
           form={form}
           onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
-          webdavOnly
+          pickFile={() => backend.pickSyncFile()}
+          manualOnly
         />
         <PasswordField
           size="lg"
@@ -89,7 +94,7 @@ export function SyncStorage({ space }: { space: SyncSpaceView }) {
           onChange={setPassword}
           autoComplete="current-password"
         />
-        {failure !== undefined && (
+        {failure !== undefined && !isStorageFailure(failure) && (
           <p role="alert" className="text-[13px] text-danger">
             {errorText(t, failure)}
           </p>

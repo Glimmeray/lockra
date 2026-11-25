@@ -3023,6 +3023,7 @@ dependencies = [
 name = "lockra-android-core"
 version = "0.0.0"
 dependencies = [
+ "data-encoding",
  "jni 0.21.1",
  "lockra-bridge",
  "lockra-core",
@@ -3924,7 +3925,6 @@ dependencies = [
  "opendal-layer-retry",
  "opendal-layer-timeout",
  "opendal-service-s3",
- "opendal-service-webdav",
 ]
 
 [[package]]
@@ -4007,21 +4007,6 @@ dependencies = [
  "reqsign-file-read-tokio",
  "serde",
  "url",
-]
-
-[[package]]
-name = "opendal-service-webdav"
-version = "0.59.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbafeacae29dd3c86f72026977fcf08cf23468636cb2c97b0b332b730bce591c"
-dependencies = [
- "anyhow",
- "bytes",
- "http",
- "log",
- "opendal-core",
- "quick-xml 0.41.0",
- "serde",
 ]
 
 [[package]]

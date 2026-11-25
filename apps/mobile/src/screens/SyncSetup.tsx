@@ -1,5 +1,11 @@
-// Create a WebDAV sync space and return to its recovery-key reminder.
-import { emptyStorageForm, errorText, storageComplete, storageConfig } from "@lockra/shared";
+// Create a manual-file sync space and return to its recovery-key reminder.
+import {
+  emptyStorageForm,
+  errorText,
+  isStorageFailure,
+  storageComplete,
+  storageConfig,
+} from "@lockra/shared";
 import {
   Button,
   Input,
@@ -48,7 +54,7 @@ export function SyncSetup() {
           size="lg"
           form={storage}
           onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
-          webdavOnly
+          manualOnly
         />
         <Input
           size="lg"
@@ -65,7 +71,7 @@ export function SyncSetup() {
           onChange={setPassword}
           autoComplete="current-password"
         />
-        {submit.error !== undefined && (
+        {submit.error !== undefined && !isStorageFailure(submit.error) && (
           <p role="alert" className="text-[13px] text-danger">
             {errorText(t, submit.error)}
           </p>

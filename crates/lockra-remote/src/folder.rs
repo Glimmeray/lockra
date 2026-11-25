@@ -2,8 +2,8 @@
 //! iCloud Drive, Dropbox, Jianguoyun, Nextcloud, Synology Drive, Syncthing, …): the drive carries
 //! the snapshots between devices, Lockra only reads and writes files.
 //!
-//! The drive is a storage with no conditions at all, like WebDAV: whatever this computer checks,
-//! the drive may still bring another device's copy in later. It also leaves files of its own
+//! The drive is a storage with no conditions at all: whatever this computer checks, the drive may
+//! still bring another device's copy in later. It also leaves files of its own
 //! beside the snapshots (conflicted copies, files it is downloading), which are no object of the
 //! space; and it may deliver a snapshot in pieces, which then does not open this round and is read
 //! again the next (docs/security.md, "Sync").
@@ -13,7 +13,7 @@ use std::io::{self, Read as _, Write as _};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use cap_fs_ext::{DirExt as _, FollowSymlinks, OpenOptionsFollowExt as _, OpenOptionsMaybeDirExt as _};
+use cap_fs_ext::{DirExt as _, FollowSymlinks, OpenOptionsFollowExt as _};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use data_encoding::HEXLOWER;
@@ -388,7 +388,7 @@ mod tests {
     async fn objects_are_written_read_listed_and_deleted_with_their_hash_as_etag() {
         let folder = tempdir();
         let store = FolderStore::new(folder.path());
-        assert!(!store.conditional_puts(), "a cloud drive has no conditions, like WebDAV");
+        assert!(!store.conditional_puts(), "a cloud drive is a storage with no conditions at all");
         assert_eq!(store.list(DIR).await.unwrap(), Vec::new(), "no space yet: nothing listed");
         assert_eq!(store.get(&object()).await.unwrap(), None);
         let etag = store.put(&object(), b"one".to_vec(), PutCondition::IfAbsent).await.unwrap();

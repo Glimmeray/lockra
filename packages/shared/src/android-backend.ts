@@ -79,6 +79,20 @@ export class AndroidBackend implements Backend {
     this.pending.clear();
   }
 
+  /** A request the activity answers itself (a picker, never a core command); the same envelopes. */
+  private async native<T>(kind: string, schema: z.ZodType<T>): Promise<T> {
+    if (this.disposed) throw new LockraError("internal");
+    const id = String(++this.sequence);
+    const raw = await new Promise<unknown>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      try { this.bridge.postMessage(JSON.stringify({ id, native: kind })); }
+      catch { this.pending.delete(id); reject(new LockraError("internal")); }
+    });
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) throw new LockraError("internal");
+    return parsed.data;
+  }
+
   subscribeCodes = unavailable;
   pickImportFiles = unavailable;
   pickKeyFile = unavailable;
@@ -89,6 +103,9 @@ export class AndroidBackend implements Backend {
   saveSyncKey = unavailable;
   pickBackupDir = unavailable;
   pickSyncFolder = unavailable;
+  pickSyncFile = () => this.native("syncPickFile", z.string().nullable());
+  exportSyncFile = () => this.native("syncExportFile", z.string().nullable());
+  importSyncFile = () => this.native("syncImportFile", z.boolean());
   browserEnable = unavailable;
   browserDisable = unavailable;
   browserStatus = unavailable;

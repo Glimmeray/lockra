@@ -15,6 +15,7 @@ use crate::admission;
 use crate::api::App;
 
 /// The admin socket's name in the relay's directory.
+#[cfg(unix)]
 pub(crate) const SOCKET: &str = "admin.sock";
 /// A request is a line of a few hundred bytes.
 #[cfg(unix)]

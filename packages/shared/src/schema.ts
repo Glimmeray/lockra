@@ -442,6 +442,13 @@ export const ERROR_CODES = [
   "sync_invite_outdated",
   "sync_folder_not_chosen",
   "sync_folder_missing",
+  "sync_file_not_chosen",
+  "sync_file_missing",
+  "sync_file_invalid",
+  "sync_file_wrong_space",
+  "sync_file_too_large",
+  "sync_storage_retired",
+  "sync_busy",
   "sync_data_corrupted",
   "sync_unsupported",
   "item_not_found",
@@ -537,13 +544,8 @@ export const storageConfigSchema = z.discriminatedUnion("kind", [
     secret_access_key: z.string(),
     path_style: z.boolean(),
   }),
-  z.object({
-    kind: z.literal("webdav"),
-    url: z.string(),
-    prefix: z.string(),
-    username: z.string(),
-    password: z.string(),
-  }),
+  /** A manual sync file. The core names it under its data directory: no path comes here. */
+  z.object({ kind: z.literal("file") }),
   z.object({ kind: z.literal("folder") }),
   /** A relay; the registration code its administrator gave, for a relay that admits a new space
    *  only with one (never shown again: the core keeps it with the settings). */
@@ -567,12 +569,10 @@ export const storageViewSchema = z.discriminatedUnion("kind", [
     access_key_id: z.string(),
     path_style: z.boolean(),
   }),
-  z.object({
-    kind: z.literal("webdav"),
-    url: z.string(),
-    prefix: z.string(),
-    username: z.string(),
-  }),
+  /** A manual sync file on this computer; its path is never shown. */
+  z.object({ kind: z.literal("file") }),
+  /** A space set up on WebDAV by an older Lockra; the transport is gone. */
+  z.object({ kind: z.literal("retired"), was: z.string() }),
   /** A folder of this computer that a cloud drive keeps in sync, as the system writes it. */
   z.object({ kind: z.literal("folder"), path: z.string() }),
   /** A Lockra relay, by its address. */
@@ -606,6 +606,8 @@ export const syncSpaceViewSchema = z.object({
   devices: z.array(syncDeviceViewSchema),
   status: syncStatusSchema,
   last_sync_ms: msSchema.nullable(),
+  last_export_ms: msSchema.nullable(),
+  last_import_ms: msSchema.nullable(),
   rolled_back: z.array(z.string()),
   unreadable: z.array(z.string()),
   keyring_pending: z.boolean(),
@@ -1578,6 +1580,9 @@ export const SHELL_COMMAND_NAMES = [
   "export_items_file",
   "sync_key_save",
   "sync_pick_folder",
+  "sync_pick_file",
+  "sync_export_file",
+  "sync_import_file",
   "browser_enable",
   "browser_disable",
   "browser_status",
@@ -1604,6 +1609,9 @@ export const PHONE_COMMAND_NAMES = [
   "export_items_file",
   "sync_scan_join",
   "sync_key_save",
+  "sync_pick_file",
+  "sync_export_file",
+  "sync_import_file",
   "update_open_release",
 ] as const;
 

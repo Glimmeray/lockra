@@ -3,7 +3,7 @@
 //!
 //! Every object of a space has one writer: each device writes only its own snapshot, its keyring
 //! inside. Runs on different devices never write the same object, so no lock and no conditional
-//! write is needed, and S3 and WebDAV behave alike; the merge decides what the space holds,
+//! write is needed, and storage with and without conditions behaves alike; the merge decides what the space holds,
 //! whatever order the runs take. Where the storage honours conditions (S3), this device's own
 //! writes still carry one, which catches a copied vault writing under the same name sooner;
 //! elsewhere the copy shows up as a snapshot of this device's that this device did not write.

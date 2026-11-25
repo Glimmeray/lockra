@@ -216,6 +216,8 @@ fn sync_space(status: SyncStatus) -> SyncSpaceView {
         ],
         status,
         last_sync_ms: Some(T0 - 60_000),
+        last_export_ms: Some(T0 - 120_000),
+        last_import_ms: Some(T0 - 180_000),
         rolled_back: Vec::new(),
         unreadable: vec![ALTERED_TAG.into()],
         keyring_pending: false,
@@ -451,9 +453,9 @@ fn commands() -> Vec<Value> {
             "password": "a new password", "device_name": "Desktop"
         }),
         // With this device's own way to the space (needed when the invitation holds the sync key
-        // alone: a space in another computer's folder).
+        // alone: a space in another computer's folder or a manual sync file).
         json!({
-            "command": "sync_join", "source": {"type": "invite", "text": "lockra-invite:2:TEtTSU5WVDI", "code": "7K2QM-XW4FD", "storage": webdav_storage()},
+            "command": "sync_join", "source": {"type": "invite", "text": "lockra-invite:2:TEtTSU5WVDI", "code": "7K2QM-XW4FD", "storage": file_storage()},
             "password": "a new password", "device_name": "Pixel 8", "space_password": "another device's password"
         }),
         json!({"command": "sync_invite", "password": "a new password"}),
@@ -684,8 +686,9 @@ fn s3_storage() -> Value {
     })
 }
 
-fn webdav_storage() -> Value {
-    json!({"kind": "webdav", "url": "https://dav.jianguoyun.com/dav/", "prefix": "lockra", "username": "me@example.com", "password": "app password"})
+/// A manual sync file, as the shell's dialog chose it: no path comes from the webview.
+fn file_storage() -> Value {
+    json!({"kind": "file"})
 }
 
 #[test]
@@ -723,15 +726,18 @@ fn update_fixtures() {
 #[test]
 fn sync_fixtures() {
     let mut views: Vec<SyncView> = sync_statuses().into_iter().map(|status| SyncView { space: Some(sync_space(status)) }).collect();
-    let mut webdav = sync_space(SyncStatus::Idle);
-    webdav.storage = StorageView::Webdav { url: "https://dav.jianguoyun.com/dav/".into(), prefix: "lockra".into(), username: "me@example.com".into() };
-    webdav.devices.truncate(1);
-    webdav.devices[0].written_at_ms = None;
-    webdav.last_sync_ms = None;
-    webdav.rolled_back = vec![PHONE_TAG.into()];
-    webdav.unreadable = Vec::new();
-    webdav.keyring_pending = true;
-    views.push(SyncView { space: Some(webdav) });
+    let mut manual = sync_space(SyncStatus::Idle);
+    manual.storage = StorageView::File;
+    manual.devices.truncate(1);
+    manual.devices[0].written_at_ms = None;
+    manual.last_sync_ms = None;
+    manual.rolled_back = vec![PHONE_TAG.into()];
+    manual.unreadable = Vec::new();
+    manual.keyring_pending = true;
+    views.push(SyncView { space: Some(manual) });
+    let mut retired = sync_space(SyncStatus::Failed { code: ErrorCode::SyncStorageRetired, at_ms: T0 });
+    retired.storage = StorageView::Retired { was: "webdav".into() };
+    views.push(SyncView { space: Some(retired) });
     let mut folder = sync_space(SyncStatus::Failed { code: ErrorCode::SyncFolderMissing, at_ms: T0 });
     folder.storage = StorageView::Folder { path: "C:\\Users\\me\\OneDrive\\Lockra".into() };
     views.push(SyncView { space: Some(folder) });

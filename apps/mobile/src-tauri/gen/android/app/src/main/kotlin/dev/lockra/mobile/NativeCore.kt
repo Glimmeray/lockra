@@ -20,6 +20,12 @@ class NativeCore(context: Context, private val receiver: (String) -> Unit) {
     external fun dispatch(requestId: String, commandJson: String)
     external fun stop()
 
+    /** The picked sync file's bytes, Base64, handed to the core; answers the JSON the core gave. */
+    external fun syncChooseFile(name: String, data: String): String
+    /** The space's manual sync file, Base64 in `{"ok":true,"value":…}`. */
+    external fun syncExportFile(): String
+    external fun syncImportFile(name: String, data: String): String
+
     fun deliver(message: String) { main.post { receiver(message) } }
 
     fun clipboardSet(text: String) = onMain {

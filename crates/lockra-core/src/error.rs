@@ -147,6 +147,20 @@ pub enum ErrorCode {
     SyncFolderNotChosen,
     /// The folder the space is kept in is not there: moved, deleted, or its drive not connected.
     SyncFolderMissing,
+    /// A manual sync file was asked for before one was chosen.
+    SyncFileNotChosen,
+    /// This device's manual sync file is not there: deleted or moved.
+    SyncFileMissing,
+    /// The file is not a manual sync file, or was altered or truncated.
+    SyncFileInvalid,
+    /// The file holds another sync space.
+    SyncFileWrongSpace,
+    /// The file is larger than a manual sync file can be.
+    SyncFileTooLarge,
+    /// The space was set up on WebDAV, which this version no longer has.
+    SyncStorageRetired,
+    /// A sync run is already in progress.
+    SyncBusy,
     /// The space's data on the storage is damaged or was altered.
     SyncDataCorrupted,
     /// The space was written by a newer Lockra.

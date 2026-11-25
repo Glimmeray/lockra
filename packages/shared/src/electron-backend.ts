@@ -138,6 +138,18 @@ export class ElectronBackend implements Backend {
   async pickSyncFolder(): Promise<string | null> {
     return this.pickFolder("sync_pick_folder");
   }
+  async pickSyncFile(): Promise<string | null> {
+    const path = await this.pickSingle("sync");
+    return path === null ? null : (await this.callShell("sync_pick_file", { path })) as string;
+  }
+  async exportSyncFile(): Promise<string | null> {
+    const path = await this.pickSingle("sync", { save: true, defaultPath: "lockra-sync.lockrasync" });
+    return path === null ? null : (await this.callShell("sync_export_file", { path })) as string;
+  }
+  async importSyncFile(): Promise<boolean> {
+    const path = await this.pickSingle("sync");
+    return path === null ? false : Boolean(await this.callShell("sync_import_file", { path }));
+  }
   async browserEnable(browsers: readonly BrowserId[]): Promise<BrowserStatus[]> { return (await this.callShell("browser_enable", { browsers: [...browsers] })) as BrowserStatus[]; }
   async browserDisable(): Promise<BrowserStatus[]> { return (await this.callShell("browser_disable")) as BrowserStatus[]; }
   async browserStatus(): Promise<BrowserStatus[]> { return (await this.callShell("browser_status")) as BrowserStatus[]; }
@@ -192,8 +204,8 @@ export class ElectronBackend implements Backend {
     }
   }
 
-  private async pickSingle(kind: string): Promise<string | null> {
-    const picked = await this.bridge.pick({ kind });
+  private async pickSingle(kind: string, options: { save?: boolean; defaultPath?: string } = {}): Promise<string | null> {
+    const picked = await this.bridge.pick({ kind, ...options });
     return typeof picked === "string" ? picked : Array.isArray(picked) && typeof picked[0] === "string" ? picked[0] : null;
   }
 

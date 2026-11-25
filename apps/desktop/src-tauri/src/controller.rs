@@ -62,14 +62,26 @@ impl DesktopController {
     pub fn unsubscribe_codes(&self) {
         self.core.unsubscribe_codes();
     }
-    pub async fn browser_enable(&self, browsers: Vec<String>) -> Result<Vec<crate::browser::manifest::BrowserStatus>, CoreError> { self.browser.enable_core(&self.core, browsers).await }
-    pub async fn browser_disable(&self) -> Result<Vec<crate::browser::manifest::BrowserStatus>, CoreError> { self.browser.disable_core(&self.core).await }
-    pub async fn browser_status(&self) -> Result<Vec<crate::browser::manifest::BrowserStatus>, CoreError> { self.browser.statuses_core(&self.core).await }
+    pub async fn browser_enable(&self, browsers: Vec<String>) -> Result<Vec<crate::browser::manifest::BrowserStatus>, CoreError> {
+        self.browser.enable_core(&self.core, browsers).await
+    }
+    pub async fn browser_disable(&self) -> Result<Vec<crate::browser::manifest::BrowserStatus>, CoreError> {
+        self.browser.disable_core(&self.core).await
+    }
+    pub async fn browser_status(&self) -> Result<Vec<crate::browser::manifest::BrowserStatus>, CoreError> {
+        self.browser.statuses_core(&self.core).await
+    }
 
     /// The extension's folder, its path, revealing it, and its self-install package.
-    pub async fn browser_extension(&self) -> Result<Option<crate::browser::extension::ExtensionFolder>, CoreError> { self.browser.extension_core(&self.core).await }
-    pub async fn browser_extension_path(&self) -> Result<String, CoreError> { self.browser.extension_path(&self.core).await }
-    pub async fn browser_extension_reveal(&self) -> Result<bool, CoreError> { self.browser.extension_reveal(&self.core).await }
+    pub async fn browser_extension(&self) -> Result<Option<crate::browser::extension::ExtensionFolder>, CoreError> {
+        self.browser.extension_core(&self.core).await
+    }
+    pub async fn browser_extension_path(&self) -> Result<String, CoreError> {
+        self.browser.extension_path(&self.core).await
+    }
+    pub async fn browser_extension_reveal(&self) -> Result<bool, CoreError> {
+        self.browser.extension_reveal(&self.core).await
+    }
     pub async fn browser_extension_download(&self) -> Result<Option<String>, CoreError> {
         let version = self.state().app_version;
         self.browser.extension_download(&self.core, &version).await
@@ -79,10 +91,10 @@ impl DesktopController {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lockra_core::KdfCost;
     use lockra_core::fakes::{FakeBiometrics, FakeClipboard, FakeTransport, FakeUpdater};
     use lockra_core::ports::MemorySecretStore;
     use lockra_core::ui::{Features, Phase, Platform};
-    use lockra_core::KdfCost;
     use tempfile::tempdir;
     use zeroize::Zeroizing;
 
@@ -109,10 +121,7 @@ mod tests {
         );
 
         assert_eq!(controller.state().phase, Phase::NoVault);
-        controller
-            .dispatch(UiCommand::VaultCreate { password: Zeroizing::new("correct horse battery".into()) })
-            .await
-            .unwrap();
+        controller.dispatch(UiCommand::VaultCreate { password: Zeroizing::new("correct horse battery".into()) }).await.unwrap();
         assert_eq!(controller.state().phase, Phase::Unlocked);
     }
 }

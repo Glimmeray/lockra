@@ -5,14 +5,20 @@
 //! cannot deliver to a stopped receiver. No pointer or runtime handle crosses JNI.
 
 use std::path::PathBuf;
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
-use lockra_core::ports::{Clipboard, NoBiometrics, NoSecretStore, NoUpdater, PortError, RemoteStore, SpaceAccess, StorageChanged, StorageWatch, SyncError, SyncTransport, SystemClock};
+use lockra_core::ports::{
+    Clipboard, NoBiometrics, NoSecretStore, NoUpdater, PortError, RemoteStore, SpaceAccess, StorageChanged, StorageWatch, SyncError, SyncTransport, SystemClock,
+};
 use lockra_core::ui::{Features, Platform, UiEvent};
 use lockra_core::{Core, CoreConfig, ErrorCode, KdfCost, Ports, StorageConfig};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
+use zeroize::Zeroizing;
 
 #[allow(unsafe_code)]
 mod jni_host;
@@ -27,7 +33,9 @@ impl SyncTransport for Remote {
         lockra_remote::open(config, access)
     }
     fn watch(&self, config: &StorageConfig, access: &SpaceAccess, dir: &str, changed: StorageChanged) -> Option<StorageWatch> {
-        if !config.is_relay() { return None; }
+        if !config.is_relay() {
+            return None;
+        }
         match lockra_remote::watch(config, access, dir, changed) {
             Ok(watch) => watch.map(|watch| Box::new(watch) as StorageWatch),
             Err(error) => {
@@ -49,13 +57,19 @@ impl Session {
     pub(crate) fn start(data_dir: PathBuf, config_dir: PathBuf, version: String, receiver: Arc<dyn Receiver>, kdf: KdfCost) -> Result<Self, String> {
         // Context supplies absolute app-private paths. Relative paths must never put a
         // vault in the process working directory. Do not accept paths over dispatch.
-        if !data_dir.is_absolute() || !config_dir.is_absolute() { return Err("invalid_parameters".into()); }
+        if !data_dir.is_absolute() || !config_dir.is_absolute() {
+            return Err("invalid_parameters".into());
+        }
         private_dir(&data_dir).and_then(|()| private_dir(&config_dir)).map_err(|_| "io_failed".to_owned())?;
         let runtime = Builder::new_multi_thread().enable_all().thread_name("lockra-core").build().map_err(|_| "internal".to_owned())?;
         let config = CoreConfig { data_dir, config_dir, app_version: version, kdf, platform: Platform::Android, features: Features::default() };
         let ports = Ports {
-            secrets: Arc::new(NoSecretStore), clipboard: receiver.clone(), clock: Arc::new(SystemClock),
-            biometrics: Arc::new(NoBiometrics), updater: Arc::new(NoUpdater), sync: Arc::new(Remote),
+            secrets: Arc::new(NoSecretStore),
+            clipboard: receiver.clone(),
+            clock: Arc::new(SystemClock),
+            biometrics: Arc::new(NoBiometrics),
+            updater: Arc::new(NoUpdater),
+            sync: Arc::new(Remote),
         };
         let core = {
             let _entered = runtime.enter();
@@ -63,23 +77,28 @@ impl Session {
         };
         let mut events = core.subscribe();
         let active = Arc::new(AtomicBool::new(true));
-        let session = Self { core: core.clone(), runtime: Mutex::new(Some(runtime)), active: active.clone(), receiver: receiver.clone() };
-        session.runtime.lock().as_ref().expect("new runtime").spawn(async move {
-            loop {
-                let event = match events.recv().await {
-                    Ok(event) => event,
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => UiEvent::State { state: Box::new(core.state()) },
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                };
-                send(&active, receiver.as_ref(), json!({"type": "event", "value": event}));
-            }
-        });
+        {
+            let (active, receiver, core) = (Arc::clone(&active), Arc::clone(&receiver), core.clone());
+            runtime.spawn(async move {
+                loop {
+                    let event = match events.recv().await {
+                        Ok(event) => event,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => UiEvent::State { state: Box::new(core.state()) },
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    };
+                    send(&active, receiver.as_ref(), json!({"type": "event", "value": event}));
+                }
+            });
+        }
+        let session = Self { core, runtime: Mutex::new(Some(runtime)), active, receiver };
         Ok(session)
     }
 
     pub(crate) fn dispatch(&self, id: String, command: String) {
         let runtime = self.runtime.lock();
-        let Some(runtime) = runtime.as_ref() else { return; };
+        let Some(runtime) = runtime.as_ref() else {
+            return;
+        };
         let core = self.core.clone();
         let active = self.active.clone();
         let receiver = self.receiver.clone();
@@ -98,17 +117,47 @@ impl Session {
 
     pub(crate) fn stop(&self) {
         self.active.store(false, Ordering::Release);
-        if let Some(runtime) = self.runtime.lock().take() { runtime.shutdown_background(); }
+        if let Some(runtime) = self.runtime.lock().take() {
+            runtime.shutdown_background();
+        }
+    }
+
+    /// The manual sync file the picker chose: its bytes wait for the next setup, join or move.
+    pub(crate) fn choose_file(&self, name: String, bytes: Zeroizing<Vec<u8>>) -> Result<(), String> {
+        self.core.sync_choose_file_bytes(name, bytes).map_err(|error| code(error.code))
+    }
+
+    /// The space's snapshots as a manual sync file, for the save picker.
+    pub(crate) fn export_file(&self) -> Result<Zeroizing<Vec<u8>>, String> {
+        let runtime = self.runtime.lock();
+        let runtime = runtime.as_ref().ok_or("not_started")?;
+        runtime.block_on(self.core.sync_export_bytes()).map_err(|error| code(error.code))
+    }
+
+    /// Fold the picked manual sync file into this device.
+    pub(crate) fn import_file(&self, name: String, bytes: Zeroizing<Vec<u8>>) -> Result<(), String> {
+        let runtime = self.runtime.lock();
+        let runtime = runtime.as_ref().ok_or("not_started")?;
+        runtime.block_on(self.core.sync_import_bytes(name, bytes)).map_err(|error| code(error.code))
     }
 }
 impl Drop for Session {
-    fn drop(&mut self) { self.stop(); }
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 fn send(active: &AtomicBool, receiver: &dyn Receiver, value: Value) {
-    if active.load(Ordering::Acquire) {
-        if let Err(error) = receiver.deliver(&value.to_string()) { tracing::warn!(%error, "native callback failed"); }
+    if active.load(Ordering::Acquire)
+        && let Err(error) = receiver.deliver(&value.to_string())
+    {
+        tracing::warn!(%error, "native callback failed");
     }
+}
+
+/// A failure's stable code, as the webview's dictionaries name it.
+fn code(code: ErrorCode) -> String {
+    serde_json::to_value(code).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_else(|| "internal".into())
 }
 
 fn private_dir(path: &std::path::Path) -> std::io::Result<()> {

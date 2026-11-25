@@ -31,19 +31,9 @@ describe("the sync storage form", () => {
       secret_access_key: " secret ",
       path_style: true,
     });
-    const dav = {
-      ...emptyStorageForm(),
-      kind: "webdav" as const,
-      url: " https://dav.example.com/ ",
-      username: " me ",
-      password: " pw ",
-    };
-    expect(storageConfig(dav)).toEqual({
-      kind: "webdav",
-      url: "https://dav.example.com/",
-      prefix: "lockra",
-      username: "me",
-      password: " pw ",
+    // A manual sync file carries nothing: the core names it.
+    expect(storageConfig({ ...emptyStorageForm(), kind: "file" as const })).toEqual({
+      kind: "file",
     });
   });
 
@@ -58,10 +48,8 @@ describe("the sync storage form", () => {
     };
     expect(storageComplete(s3)).toBe(false);
     expect(storageComplete({ ...s3, secretAccessKey: "s" })).toBe(true);
-    const dav = { ...emptyStorageForm(), kind: "webdav" as const, url: "u", username: "me" };
-    expect(storageComplete(dav)).toBe(false);
-    expect(storageComplete({ ...dav, password: "  " })).toBe(false);
-    expect(storageComplete({ ...dav, password: "pw" })).toBe(true);
+    // A manual sync file needs nothing typed.
+    expect(storageComplete({ ...emptyStorageForm(), kind: "file" as const })).toBe(true);
   });
 
   it("sends a relay's registration code only when one is typed", () => {
@@ -88,14 +76,8 @@ describe("the sync storage form", () => {
 
   it("sums up where a form points as a space's place is summed up", () => {
     const form = emptyStorageForm();
-    expect(
-      formSummary({
-        ...form,
-        kind: "webdav",
-        url: " https://dav.jianguoyun.com/dav/ ",
-        prefix: "/我的坚果云/Lockra/",
-      }),
-    ).toBe("dav.jianguoyun.com / 我的坚果云/Lockra");
+    // A manual sync file has no place to show: its name is the core's to keep.
+    expect(formSummary({ ...form, kind: "file" })).toBe("");
     expect(
       formSummary({
         ...form,
@@ -142,13 +124,10 @@ describe("the sync storage form", () => {
       secretAccessKey: "",
     });
     expect(storageSummary(s3)).toBe("s3.eu-central-1.amazonaws.com / vault / lockra");
-    const dav = { kind: "webdav" as const, url: "not an address", prefix: "", username: "me" };
-    expect(storageFormFrom(dav)).toMatchObject({
-      kind: "webdav",
-      url: "not an address",
-      password: "",
-    });
-    expect(storageSummary(dav)).toBe("not an address");
+    // A space set up on WebDAV by an older Lockra opens as a new file form: its transport is gone.
+    const retired = { kind: "retired" as const, was: "webdav" };
+    expect(storageFormFrom(retired)).toEqual(emptyStorageForm());
+    expect(storageSummary(retired)).toBe("");
   });
 
   it("names a folder only as the one the dialog chose, and asks for it again", () => {

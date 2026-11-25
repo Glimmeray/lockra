@@ -701,6 +701,8 @@ export function mockSyncSpace(overrides: Partial<SyncSpaceView> = {}): SyncSpace
     ],
     status: { state: "synced", at_ms: Date.UTC(2026, 9, 2, 8) },
     last_sync_ms: Date.UTC(2026, 9, 2, 8),
+    last_export_ms: null,
+    last_import_ms: null,
     rolled_back: [],
     unreadable: [],
     keyring_pending: false,
@@ -714,6 +716,7 @@ export function mockSyncSpace(overrides: Partial<SyncSpaceView> = {}): SyncSpace
 /** The core's checks of a storage configuration (lockra-sync `StorageConfig::validate`); a folder
  *  is the one `chosen`. */
 function checkStorage(storage: StorageConfig, chosen: string | null): void {
+  if (storage.kind === "file") return;
   if (storage.kind === "folder") {
     if (chosen === null) throw new LockraError("sync_folder_not_chosen");
     return;
@@ -734,17 +737,11 @@ function checkStorage(storage: StorageConfig, chosen: string | null): void {
       throw new LockraError("sync_config_invalid");
     return;
   }
-  const [address, required] =
-    storage.kind === "s3"
-      ? [
-          storage.endpoint,
-          [storage.region, storage.bucket, storage.access_key_id, storage.secret_access_key],
-        ]
-      : [storage.url, [storage.username, storage.password]];
+  const required = [storage.region, storage.bucket, storage.access_key_id, storage.secret_access_key];
   if (required.some((value) => value.trim() === "")) throw new LockraError("sync_config_invalid");
   let url: URL;
   try {
-    url = new URL(address.trim());
+    url = new URL(storage.endpoint.trim());
   } catch {
     throw new LockraError("sync_config_invalid");
   }
@@ -752,8 +749,7 @@ function checkStorage(storage: StorageConfig, chosen: string | null): void {
   if (url.protocol === "http:" && !loopback) throw new LockraError("sync_insecure");
   if (url.protocol !== "https:" && url.protocol !== "http:")
     throw new LockraError("sync_config_invalid");
-  const secret = storage.kind === "s3" ? storage.secret_access_key : storage.password;
-  if (secret !== MOCK_STORAGE_SECRET) throw new LockraError("sync_denied");
+  if (storage.secret_access_key !== MOCK_STORAGE_SECRET) throw new LockraError("sync_denied");
 }
 
 /** What a mock invitation (either text) holds. */
@@ -782,42 +778,38 @@ function trimSlashes(text: string): string {
   return text.trim().replace(/^\/+|\/+$/g, "");
 }
 
-/** The storage a mock invitation carries: its relay, else the mock's WebDAV. */
+/** The storage a mock invitation carries: its relay, else the mock's manual sync file. */
 function invitedStorage(text: string): StorageConfig {
   const relay = invitedRelay(text);
   if (relay !== undefined) return { kind: "relay", url: relay };
-  return {
-    kind: "webdav",
-    url: "https://dav.example.com/dav/",
-    prefix: "lockra",
-    username: "me@example.com",
-    password: MOCK_STORAGE_SECRET,
-  };
+  // The file's space is reached with its own copy on this device; the mock cannot know it.
+  return { kind: "file" };
 }
 
 /** Where a storage keeps a space, whatever its credentials. */
 function placeOf(view: StorageView): string {
+  if (view.kind === "file") return "file";
+  if (view.kind === "retired") return `retired:${view.was}`;
   if (view.kind === "folder") return `folder:${view.path}`;
   if (view.kind === "relay") return `relay:${trimSlashes(view.url)}`;
   if (view.kind === "s3")
     return `s3:${trimSlashes(view.endpoint)}:${view.bucket.trim()}:${trimSlashes(view.prefix)}`;
-  return `webdav:${trimSlashes(view.url)}:${trimSlashes(view.prefix)}`;
+  return "file";
 }
 
 function storageView(storage: StorageConfig, chosen: string | null): StorageView {
+  if (storage.kind === "file") return { kind: "file" };
   if (storage.kind === "folder") return { kind: "folder", path: chosen ?? "" };
   if (storage.kind === "relay") return { kind: "relay", url: storage.url.trim() };
-  return storage.kind === "s3"
-    ? {
-        kind: "s3",
-        endpoint: storage.endpoint,
-        region: storage.region,
-        bucket: storage.bucket,
-        prefix: storage.prefix,
-        access_key_id: storage.access_key_id,
-        path_style: storage.path_style,
-      }
-    : { kind: "webdav", url: storage.url, prefix: storage.prefix, username: storage.username };
+  return {
+    kind: "s3",
+    endpoint: storage.endpoint,
+    region: storage.region,
+    bucket: storage.bucket,
+    prefix: storage.prefix,
+    access_key_id: storage.access_key_id,
+    path_style: storage.path_style,
+  };
 }
 
 function parseOtpauth(
@@ -1225,6 +1217,20 @@ export class MockBackend implements Backend {
     if (this.folderPick === null) return null;
     this.chosenFolder = this.folderPick;
     return this.folderPick;
+  }
+
+  async pickSyncFile(): Promise<string | null> {
+    return "lockra-sync.lockrasync";
+  }
+
+  async exportSyncFile(): Promise<string | null> {
+    if (this.space === null) return null;
+    return "lockra-sync.lockrasync";
+  }
+
+  async importSyncFile(): Promise<boolean> {
+    if (this.space === null) return false;
+    return true;
   }
 
   /** The mock's browsers: Chrome, Edge and Firefox have profiles here. */
@@ -1995,6 +2001,8 @@ export class MockBackend implements Backend {
       ],
       status: { state: "idle" },
       last_sync_ms: null,
+      last_export_ms: null,
+      last_import_ms: null,
       rolled_back: [],
       unreadable: [],
       keyring_pending: false,
@@ -2110,7 +2118,8 @@ export class MockBackend implements Backend {
     // A space in a folder of this computer invites with its sync key alone; one on a relay with
     // the relay's address and the sync key.
     const storage = this.requireSpace().storage;
-    const includes = storage.kind !== "folder";
+    // A space in a folder or a manual file of this computer invites with its sync key alone.
+    const includes = storage.kind === "s3" || storage.kind === "relay";
     const inside =
       storage.kind === "relay"
         ? `${RELAY_INVITE}${storage.url}\n`

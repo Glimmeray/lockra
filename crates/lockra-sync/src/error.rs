@@ -51,6 +51,9 @@ pub enum SyncError {
     /// Another device writes under this device's name (a copied vault).
     #[error("another device writes as this one")]
     DeviceClash,
+    /// The space was set up on a storage this version no longer has (WebDAV).
+    #[error("the storage kind {0} is no longer supported")]
+    Retired(String),
     /// The sync key text is not one Lockra wrote.
     #[error("the sync key is not valid")]
     BadSyncKey,

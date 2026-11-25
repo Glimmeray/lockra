@@ -15,14 +15,11 @@ export type PresetId =
   | "b2"
   | "minio"
   | "s3-custom"
-  | "jianguoyun"
-  | "nextcloud"
-  | "synology"
-  | "webdav-custom"
+  | "file"
   | "folder";
 
 /** What a preset asks for besides the credentials and the folder. */
-export type PresetField = "endpoint" | "region" | "account" | "url" | "host" | "pathStyle";
+export type PresetField = "endpoint" | "region" | "account" | "url" | "pathStyle";
 
 export interface Preset {
   id: PresetId;
@@ -38,14 +35,6 @@ export interface Preset {
   fixedRegion?: string;
   /** The address the form makes, `""` while something it needs is missing. */
   address?: (form: StorageForm) => string;
-}
-
-/** A host as typed: no scheme, no trailing slash. */
-function host(value: string): string {
-  return value
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "");
 }
 
 function region(form: StorageForm): string {
@@ -211,35 +200,8 @@ export const PRESETS: Readonly<Record<PresetId, Preset>> = {
     pathStyle: true,
   },
   "s3-custom": { id: "s3-custom", kind: "s3", fields: ["endpoint", "region", "pathStyle"] },
-  // https://help.jianguoyun.com/?p=2064: one address for every account, with an app password.
-  jianguoyun: {
-    id: "jianguoyun",
-    kind: "webdav",
-    fields: [],
-    address: () => "https://dav.jianguoyun.com/dav/",
-  },
-  // https://docs.nextcloud.com/server/latest/user_manual/en/files/access_webdav.html
-  nextcloud: {
-    id: "nextcloud",
-    kind: "webdav",
-    fields: ["host"],
-    address: (form) =>
-      host(form.host) === "" || form.username.trim() === ""
-        ? ""
-        : `https://${host(form.host)}/remote.php/dav/files/${encodeURIComponent(form.username.trim())}/`,
-  },
-  // Synology's WebDAV Server package listens for HTTPS on 5006 unless changed.
-  synology: {
-    id: "synology",
-    kind: "webdav",
-    fields: ["host"],
-    address: (form) => {
-      const typed = host(form.host);
-      if (typed === "") return "";
-      return /:\d+$/.test(typed) ? `https://${typed}/` : `https://${typed}:5006/`;
-    },
-  },
-  "webdav-custom": { id: "webdav-custom", kind: "webdav", fields: ["url"] },
+  // A manual sync file: the core names it, nothing is typed here.
+  file: { id: "file", kind: "file", fields: [] },
   // A folder a cloud drive keeps in sync: the system's folder dialog chooses it, nothing is typed.
   folder: { id: "folder", kind: "folder", fields: [] },
 };
@@ -251,9 +213,9 @@ export function presetsOf(kind: StorageKind): Preset[] {
 
 /** The preset that asks for every field of a kind. */
 export function customPreset(kind: StorageKind): PresetId {
-  if (kind === "folder") return "folder";
+  if (kind === "file" || kind === "folder") return kind;
   if (kind === "relay") return "relay-custom";
-  return kind === "s3" ? "s3-custom" : "webdav-custom";
+  return "s3-custom";
 }
 
 /** The preset a kind starts with: the custom one, which asks for every field. */
@@ -270,8 +232,9 @@ export function withPreset(form: StorageForm, patch: Partial<StorageForm>): Stor
   const next = { ...form, ...patch };
   if (patch.kind !== undefined && patch.kind !== form.kind) {
     if (patch.preset === undefined) next.preset = startPreset(patch.kind);
-    // A relay's address is no WebDAV address, nor the other way round.
+    // A relay's address is no S3 endpoint, nor the other way round.
     if (patch.url === undefined && (patch.kind === "relay" || form.kind === "relay")) next.url = "";
+    if (patch.kind === "file" || patch.kind === "folder") next.url = "";
   }
   const preset = PRESETS[next.preset];
   if (preset.kind !== next.kind) next.preset = startPreset(next.kind);
@@ -314,8 +277,10 @@ export function presetProblem(form: StorageForm): PresetProblem | null {
 /** The preset that would make these settings, and what it reads from them. */
 export function detectPreset(
   view: StorageView,
-): Pick<StorageForm, "preset" | "account" | "host"> & { region?: string } {
-  const none = { account: "", host: "" };
+): Pick<StorageForm, "preset" | "account"> & { region?: string } {
+  const none = { account: "" };
+  if (view.kind === "file") return { preset: "file", ...none };
+  if (view.kind === "retired") return { preset: "file", ...none };
   if (view.kind === "folder") return { preset: "folder", ...none };
   if (view.kind === "relay") return { preset: "relay-custom", ...none };
   if (view.kind === "s3") {
@@ -339,20 +304,5 @@ export function detectPreset(
     }
     return { preset: "s3-custom", ...none };
   }
-  const url = view.url.trim();
-  if (url.replace(/\/+$/, "") === "https://dav.jianguoyun.com/dav")
-    return { preset: "jianguoyun", ...none };
-  const nextcloud = /^https:\/\/(.+)\/remote\.php\/dav\/files\/([^/]+)\/?$/.exec(url);
-  if (nextcloud?.[1] && nextcloud[2] && safeDecode(nextcloud[2]) === view.username) {
-    return { preset: "nextcloud", ...none, host: nextcloud[1] };
-  }
-  return { preset: "webdav-custom", ...none };
-}
-
-function safeDecode(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
+  return { preset: "file", ...none };
 }

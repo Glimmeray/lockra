@@ -6,14 +6,14 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lockra_desktop_lib::start_host_controller;
 use lockra_bridge::UiCommand;
 use lockra_core::ports::{CodeSink, PortError};
 use lockra_core::ui::CodesFrame;
-use tokio::sync::{Mutex, broadcast};
+use lockra_desktop_lib::start_host_controller;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::sync::{Mutex, broadcast};
 
 #[derive(Debug, Deserialize)]
 struct Request {
@@ -51,9 +51,28 @@ async fn native(controller: &lockra_desktop_lib::DesktopController, command: &st
             }
             Ok(Value::String(path.display().to_string()))
         }
+        "sync_pick_file" => {
+            let path = args.get("path").and_then(Value::as_str).map(PathBuf::from).ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
+            Ok(Value::String(controller.core().sync_choose_file(path).await?))
+        }
+        "sync_export_file" => {
+            let path = args.get("path").and_then(Value::as_str).map(PathBuf::from).ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
+            Ok(Value::String(controller.core().sync_export_file(path).await?))
+        }
+        "sync_import_file" => {
+            let path = args.get("path").and_then(Value::as_str).map(PathBuf::from).ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
+            controller.core().sync_import_file(path).await?;
+            Ok(Value::Bool(true))
+        }
         "import_pick_files" => {
-            let paths = args.get("paths").and_then(Value::as_array).ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?
-                .iter().filter_map(Value::as_str).map(PathBuf::from).collect();
+            let paths = args
+                .get("paths")
+                .and_then(Value::as_array)
+                .ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(PathBuf::from)
+                .collect();
             controller.core().import_files(paths).await?;
             Ok(Value::Bool(true))
         }
@@ -82,10 +101,18 @@ async fn native(controller: &lockra_desktop_lib::DesktopController, command: &st
             Ok(Value::Bool(true))
         }
         "export_items_file" => {
-            let ids = args.get("ids").and_then(Value::as_array).ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?
-                .iter().filter_map(Value::as_str).map(uuid::Uuid::parse_str).collect::<Result<Vec<_>, _>>().map_err(|_| lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
-            let format: lockra_core::ItemsFormat = serde_json::from_value(args.get("format").cloned().ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?)
+            let ids = args
+                .get("ids")
+                .and_then(Value::as_array)
+                .ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(uuid::Uuid::parse_str)
+                .collect::<Result<Vec<_>, _>>()
                 .map_err(|_| lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
+            let format: lockra_core::ItemsFormat =
+                serde_json::from_value(args.get("format").cloned().ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?)
+                    .map_err(|_| lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
             let password = args.get("password").and_then(Value::as_str).map(|value| zeroize::Zeroizing::new(value.to_owned()));
             let reason = args.get("reason").and_then(Value::as_str).map(str::to_owned);
             let acknowledged = args.get("acknowledged").and_then(Value::as_bool).unwrap_or(false);
@@ -95,7 +122,14 @@ async fn native(controller: &lockra_desktop_lib::DesktopController, command: &st
             Ok(Value::String(controller.core().export_items_write(file, path).await?))
         }
         "browser_enable" => {
-            let browsers = args.get("browsers").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter_map(|value| value.as_str().map(str::to_owned)).collect();
+            let browsers = args
+                .get("browsers")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect();
             Ok(serde_json::to_value(controller.browser_enable(browsers).await?).unwrap())
         }
         "browser_disable" => Ok(serde_json::to_value(controller.browser_disable().await?).unwrap()),
@@ -105,9 +139,19 @@ async fn native(controller: &lockra_desktop_lib::DesktopController, command: &st
         "browser_extension_reveal" => Ok(Value::Bool(controller.browser_extension_reveal().await?)),
         "browser_extension_download" => Ok(serde_json::to_value(controller.browser_extension_download().await?).unwrap()),
         "export_otpauth_file" => {
-            let ids = args.get("entry_ids").and_then(Value::as_array).ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?
-                .iter().filter_map(Value::as_str).map(uuid::Uuid::parse_str).collect::<Result<Vec<_>, _>>().map_err(|_| lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
-            let password = args.get("password").and_then(Value::as_str).map(|value| zeroize::Zeroizing::new(value.to_owned()))
+            let ids = args
+                .get("entry_ids")
+                .and_then(Value::as_array)
+                .ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(uuid::Uuid::parse_str)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
+            let password = args
+                .get("password")
+                .and_then(Value::as_str)
+                .map(|value| zeroize::Zeroizing::new(value.to_owned()))
                 .ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::WrongPassword))?;
             let path = args.get("path").and_then(Value::as_str).map(PathBuf::from).ok_or(lockra_core::CoreError::from(lockra_core::ErrorCode::Internal))?;
             Ok(Value::String(controller.core().export_otpauth_file(&ids, password, path).await?))
@@ -121,10 +165,8 @@ fn paths() -> (PathBuf, PathBuf) {
         .map(PathBuf::from)
         .or_else(|| dirs::data_local_dir().map(|path| path.join("Lockra")))
         .unwrap_or_else(|| PathBuf::from(".lockra"));
-    let config = std::env::var_os("LOCKRA_CONFIG_DIR")
-        .map(PathBuf::from)
-        .or_else(|| dirs::config_dir().map(|path| path.join("Lockra")))
-        .unwrap_or_else(|| data.clone());
+    let config =
+        std::env::var_os("LOCKRA_CONFIG_DIR").map(PathBuf::from).or_else(|| dirs::config_dir().map(|path| path.join("Lockra"))).unwrap_or_else(|| data.clone());
     (data, config)
 }
 
@@ -157,7 +199,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let stdin = BufReader::new(tokio::io::stdin());
     let mut lines = stdin.lines();
     while let Some(line) = lines.next_line().await? {
-        if line.trim().is_empty() { continue; }
+        if line.trim().is_empty() {
+            continue;
+        }
         let request: Request = match serde_json::from_str(&line) {
             Ok(request) => request,
             Err(error) => {
@@ -181,7 +225,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 None => Err(json!({"code":"internal"})),
             },
             Some("native") => match request.native_command.as_deref() {
-                Some(command) => native(&controller, command, request.args).await.map_err(|error| serde_json::to_value(error).unwrap_or_else(|_| json!({"code":"internal"}))),
+                Some(command) => {
+                    native(&controller, command, request.args).await.map_err(|error| serde_json::to_value(error).unwrap_or_else(|_| json!({"code":"internal"})))
+                }
                 None => Err(json!({"code":"internal"})),
             },
             Some(_) => Err(json!({"code":"feature_unavailable"})),

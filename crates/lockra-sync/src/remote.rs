@@ -1,6 +1,6 @@
 //! The storage a sync space lives in, as this crate needs it: list a directory, read, write and
-//! delete objects, with etags. lockra-remote implements it for S3 and WebDAV; [`MemoryRemote`]
-//! stands in for both in tests.
+//! delete objects, with etags. lockra-remote implements it for S3; [`MemoryRemote`] stands in for
+//! it in tests.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -42,8 +42,8 @@ pub enum PutCondition {
 
 /// A sync space's storage.
 pub trait RemoteStore: Send + Sync {
-    /// The storage honours [`PutCondition`]s (S3 does; WebDAV through lockra-remote does not, and
-    /// writes as if every condition were [`PutCondition::Always`]).
+    /// The storage honours [`PutCondition`]s (S3 does; a storage that does not writes as if every
+    /// condition were [`PutCondition::Always`]).
     fn conditional_puts(&self) -> bool;
     /// The objects directly in `dir` (a path ending in `/`); empty when the directory is absent.
     fn list<'a>(&'a self, dir: &'a str) -> RemoteFuture<'a, Vec<ObjectMeta>>;
@@ -58,7 +58,8 @@ pub trait RemoteStore: Send + Sync {
 }
 
 /// A storage in memory: etags count the writes. With `conditional` off it ignores conditions, the
-/// way WebDAV behaves. A planned failure answers the next call, or the next write.
+/// way an S3-compatible service without conditional writes behaves. A planned failure answers the
+/// next call, or the next write.
 #[derive(Debug, Default)]
 pub struct MemoryRemote {
     objects: Mutex<BTreeMap<String, (Vec<u8>, String)>>,

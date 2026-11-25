@@ -265,13 +265,21 @@ fn the_code_stream_subscribes_through_a_channel_and_stops() {
 #[test]
 fn the_phone_s_sync_storage_opens_without_contacting_it_and_plain_http_elsewhere_is_refused() {
     let access = lockra_sync::SpaceAccess::of(&lockra_sync::SyncKey::generate().unwrap());
-    let dav = |url: &str| StorageConfig::Webdav { url: url.into(), prefix: String::new(), username: "me".into(), password: Zeroizing::new("pw".into()) };
-    assert!(matches!(Storages.open(&dav("https://dav.example.com/dav/"), &access), Ok(storage) if !storage.conditional_puts()));
-    assert!(Storages.open(&dav("http://192.168.1.2/dav/"), &access).is_err());
+    let s3 = |endpoint: &str| StorageConfig::S3 {
+        endpoint: endpoint.into(),
+        region: "us-east-1".into(),
+        bucket: "lockra".into(),
+        prefix: String::new(),
+        access_key_id: "AKID".into(),
+        secret_access_key: Zeroizing::new("pw".into()),
+        path_style: false,
+    };
+    assert!(matches!(Storages.open(&s3("https://s3.example.com"), &access), Ok(storage) if storage.conditional_puts()));
+    assert!(Storages.open(&s3("http://192.168.1.2:9000"), &access).is_err());
     let relay = StorageConfig::relay("https://relay.example.com");
     assert!(matches!(Storages.open(&relay, &access), Ok(storage) if storage.conditional_puts()));
-    // WebDAV tells nothing; a relay is waited on, from a runtime.
-    assert!(Storages.watch(&dav("https://dav.example.com/dav/"), &access, "x/", Box::new(|| {})).is_none());
+    // S3 tells nothing; a relay is waited on, from a runtime.
+    assert!(Storages.watch(&s3("https://s3.example.com"), &access, "x/", Box::new(|| {})).is_none());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let dir = format!("lockra-sync-v1/{}/devices/", uuid::Uuid::new_v4());
     assert!(runtime.block_on(async { Storages.watch(&relay, &access, &dir, Box::new(|| {})) }).is_some());
@@ -289,14 +297,17 @@ fn an_invitation_with_the_sync_key_alone_joins_through_this_phones_own_storage()
     let invite = computer.dispatch(json!({ "command": "sync_invite", "password": PASSWORD })).unwrap();
     assert_eq!(invite["includes_storage"], false);
     let invite = invite["invite"].as_str().unwrap().to_owned();
-    // The phone reaches the same folder over the drive's WebDAV.
-    let dav = StorageConfig::Webdav {
-        url: "https://dav.example.com/".into(),
+    // The phone reaches the same folder through a storage of its own, which holds the same objects.
+    let phone_storage = StorageConfig::S3 {
+        endpoint: "https://s3.example.com".into(),
+        region: "us-east-1".into(),
+        bucket: "lockra".into(),
         prefix: String::new(),
-        username: "me".into(),
-        password: Zeroizing::new(FakeTransport::SECRET.into()),
+        access_key_id: "AKID".into(),
+        secret_access_key: Zeroizing::new(FakeTransport::SECRET.into()),
+        path_style: false,
     };
-    transport.share(&dav, &StorageConfig::Folder { path: folder.path().into() });
+    transport.share(&phone_storage, &StorageConfig::Folder { path: folder.path().into() });
     let phone = shell_on(transport);
     let core = phone.core();
     let join = |storage| {
@@ -311,10 +322,10 @@ fn an_invitation_with_the_sync_key_alone_joins_through_this_phones_own_storage()
     };
     assert_eq!(join(None).unwrap_err().code, ErrorCode::SyncInviteNeedsStorage);
     assert_eq!(phone.dispatch(json!({ "command": "app_state" })).unwrap()["phase"], "no_vault", "nothing tried yet");
-    assert!(join(Some(dav)).unwrap());
+    assert!(join(Some(phone_storage)).unwrap());
     let state = phone.dispatch(json!({ "command": "app_state" })).unwrap();
     assert_eq!(state["phase"], "unlocked");
-    assert_eq!(state["sync"]["space"]["storage"]["kind"], "webdav");
+    assert_eq!(state["sync"]["space"]["storage"]["kind"], "s3");
 }
 
 #[test]
@@ -343,7 +354,7 @@ fn an_invitation_the_camera_reads_joins_its_space() {
     let transport = Arc::new(FakeTransport::default());
     let desktop = shell_on(Arc::clone(&transport));
     desktop.dispatch(json!({ "command": "vault_create", "password": PASSWORD })).unwrap();
-    let storage = json!({ "kind": "webdav", "url": "https://dav.example.com/", "prefix": "", "username": "me", "password": FakeTransport::SECRET });
+    let storage = json!({ "kind": "s3", "endpoint": "https://s3.example.com", "region": "us-east-1", "bucket": "lockra", "prefix": "", "access_key_id": "AKID", "secret_access_key": FakeTransport::SECRET, "path_style": false });
     desktop.dispatch(json!({ "command": "sync_create", "storage": storage, "password": PASSWORD, "device_name": "Desktop" })).unwrap();
     let invite = desktop.dispatch(json!({ "command": "sync_invite", "password": PASSWORD })).unwrap()["invite"].as_str().unwrap().to_owned();
     // A new phone: the master password of the space's devices becomes its vault's.

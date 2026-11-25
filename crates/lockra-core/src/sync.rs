@@ -82,6 +82,12 @@ pub(crate) struct SyncLocal {
     /// When a run last finished without error, Unix milliseconds.
     #[serde(default)]
     pub last_sync_ms: Option<u64>,
+    /// When a manual sync file was last exported from this device, Unix milliseconds.
+    #[serde(default)]
+    pub last_export_ms: Option<u64>,
+    /// When a manual sync file was last imported into this device, Unix milliseconds.
+    #[serde(default)]
+    pub last_import_ms: Option<u64>,
     /// The sync key was saved or written down. Only the device that made the space starts
     /// without; spaces kept by earlier versions count as saved (they showed the key when made).
     #[serde(default = "saved")]
@@ -120,6 +126,8 @@ impl SyncLocal {
             keyring_written: false,
             keyring_unsealed: false,
             last_sync_ms: None,
+            last_export_ms: None,
+            last_import_ms: None,
             key_saved: true,
         }
     }
@@ -206,7 +214,8 @@ pub(crate) fn storage_view(storage: &StorageConfig) -> StorageView {
             access_key_id: access_key_id.clone(),
             path_style: *path_style,
         },
-        StorageConfig::Webdav { url, prefix, username, .. } => StorageView::Webdav { url: url.clone(), prefix: prefix.clone(), username: username.clone() },
+        StorageConfig::File { .. } => StorageView::File,
+        StorageConfig::Retired { was } => StorageView::Retired { was: was.clone() },
         StorageConfig::Folder { path } => StorageView::Folder { path: path.display().to_string() },
         StorageConfig::Relay { url, .. } => StorageView::Relay { url: url.clone() },
     }
@@ -435,6 +444,7 @@ pub(crate) fn sync_error(error: &SyncError) -> CoreError {
         SyncError::BadInvite => ErrorCode::SyncInviteInvalid,
         SyncError::BadInviteCode => ErrorCode::SyncInviteCodeWrong,
         SyncError::FolderMissing => ErrorCode::SyncFolderMissing,
+        SyncError::Retired(_) => ErrorCode::SyncStorageRetired,
         SyncError::Interrupted => ErrorCode::Locked,
         SyncError::Random => ErrorCode::Internal,
     })
@@ -445,6 +455,7 @@ pub(crate) fn config_error(error: ConfigError) -> CoreError {
     CoreError::from(match error {
         ConfigError::Address | ConfigError::Missing => ErrorCode::SyncConfigInvalid,
         ConfigError::Insecure => ErrorCode::SyncInsecure,
+        ConfigError::Retired => ErrorCode::SyncStorageRetired,
     })
 }
 
@@ -697,12 +708,7 @@ mod tests {
     fn a_space_without_this_devices_keyring_is_not_one_this_version_reads() {
         // A snapshot without a keyring would leave a space nobody can join: no such space is taken
         // in (the vault leaves it out, entry.rs).
-        let storage = StorageConfig::Webdav {
-            url: "https://dav.example.com/".into(),
-            prefix: String::new(),
-            username: "me".into(),
-            password: Zeroizing::new("x".into()),
-        };
+        let storage = StorageConfig::File { path: std::env::temp_dir().join("space.lockrasync") };
         let keys = SpaceKeys::generate(Uuid::new_v4()).unwrap();
         let whole = serde_json::to_value(SyncLocal::new(storage, &keys, &SyncKey::generate().unwrap(), "Laptop".into(), b"keyring")).unwrap();
         assert!(serde_json::from_value::<SyncLocal>(whole.clone()).is_ok());
@@ -719,12 +725,7 @@ mod tests {
 
     #[test]
     fn a_space_kept_before_the_key_reminder_counts_its_key_as_saved() {
-        let storage = StorageConfig::Webdav {
-            url: "https://dav.example.com".into(),
-            prefix: String::new(),
-            username: "me".into(),
-            password: Zeroizing::new("pw".into()),
-        };
+        let storage = StorageConfig::File { path: std::env::temp_dir().join("space.lockrasync") };
         let keys = SpaceKeys::generate(Uuid::new_v4()).unwrap();
         let mut kept = SyncLocal::new(storage, &keys, &SyncKey::generate().unwrap(), "Laptop".into(), b"keyring");
         kept.key_saved = false;

@@ -1,7 +1,7 @@
 //! Where a sync space is stored, as the user configures it: S3-compatible object storage or a
-//! WebDAV server, with the credentials to reach it, a folder on this computer that a cloud drive's
-//! client keeps in sync, or a Lockra relay. Only data and the checks that need no request;
-//! lockra-remote turns a configuration into a [`crate::RemoteStore`].
+//! manual file, a folder on this computer that a cloud drive's client keeps in sync, or a Lockra
+//! relay. Only data and the checks that need no request; lockra-remote turns a configuration into
+//! a [`crate::RemoteStore`].
 
 use std::fmt;
 use std::path::PathBuf;
@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 /// Where a sync space is stored, with the credentials to reach it. The vault keeps it in its
 /// encrypted local part; the interface writes it and never reads the secret back.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StorageConfig {
     /// S3-compatible object storage (AWS S3, Cloudflare R2, MinIO, Backblaze B2, Alibaba OSS, …).
@@ -32,16 +32,20 @@ pub enum StorageConfig {
         /// Address the bucket in the path (MinIO) rather than in the host name (AWS, OSS).
         path_style: bool,
     },
-    /// A WebDAV server (Nextcloud, ownCloud, Synology, Jianguoyun, rclone, …).
-    Webdav {
-        /// The server's WebDAV address, `https://dav.example.com/remote.php/dav/files/me`.
-        url: String,
-        /// The folder under it the space lives in; may be empty.
-        prefix: String,
-        /// The user name.
-        username: String,
-        /// The password (an app password where the service offers one).
-        password: Zeroizing<String>,
+    /// A manual sync: the space's snapshots in one encrypted file on this computer, carried to
+    /// another device by the user (export, then import there). The core names the file; the
+    /// interface sends `{ "kind": "file" }` and never a path.
+    File {
+        /// The bundle's path, absolute, filled in by the core under its data directory.
+        #[serde(default)]
+        path: PathBuf,
+    },
+    /// A space set up on WebDAV by an older Lockra. The transport is gone; the variant keeps such
+    /// a vault readable, and holds no address or credential. The interface asks the user to turn
+    /// sync off or move the space to another storage.
+    Retired {
+        /// The kind the settings had (`webdav`, or one this version does not know).
+        was: String,
     },
     /// A folder on this computer that a cloud drive's client keeps in sync (OneDrive, iCloud
     /// Drive, Dropbox, Jianguoyun, Nextcloud, Synology Drive, Syncthing, …): the drive carries
@@ -68,6 +72,66 @@ pub enum StorageConfig {
     },
 }
 
+/// What an older vault may hold: WebDAV settings are read and dropped, never kept.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum RawStorageConfig {
+    S3 {
+        endpoint: String,
+        region: String,
+        bucket: String,
+        #[serde(default)]
+        prefix: String,
+        access_key_id: String,
+        secret_access_key: Zeroizing<String>,
+        #[serde(default)]
+        path_style: bool,
+    },
+    File {
+        #[serde(default)]
+        path: PathBuf,
+    },
+    Folder {
+        #[serde(default)]
+        path: PathBuf,
+    },
+    Relay {
+        url: String,
+        #[serde(default)]
+        registration_code: Option<Zeroizing<String>>,
+    },
+    /// A place already retired and written back: it keeps the kind it had.
+    Retired { was: String },
+    Webdav {
+        #[allow(dead_code)]
+        url: String,
+        #[allow(dead_code)]
+        prefix: String,
+        #[allow(dead_code)]
+        username: String,
+        #[allow(dead_code)]
+        password: Zeroizing<String>,
+    },
+    #[serde(other)]
+    Unknown,
+}
+
+impl<'de> Deserialize<'de> for StorageConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match RawStorageConfig::deserialize(deserializer)? {
+            RawStorageConfig::S3 { endpoint, region, bucket, prefix, access_key_id, secret_access_key, path_style } => {
+                Self::S3 { endpoint, region, bucket, prefix, access_key_id, secret_access_key, path_style }
+            }
+            RawStorageConfig::File { path } => Self::File { path },
+            RawStorageConfig::Folder { path } => Self::Folder { path },
+            RawStorageConfig::Relay { url, registration_code } => Self::Relay { url, registration_code },
+            RawStorageConfig::Retired { was } => Self::Retired { was },
+            RawStorageConfig::Webdav { .. } => Self::Retired { was: "webdav".into() },
+            RawStorageConfig::Unknown => Self::Retired { was: "unknown".into() },
+        })
+    }
+}
+
 impl fmt::Debug for StorageConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -79,7 +143,8 @@ impl fmt::Debug for StorageConfig {
                 .field("prefix", prefix)
                 .field("path_style", path_style)
                 .finish_non_exhaustive(),
-            Self::Webdav { url, prefix, .. } => f.debug_struct("Webdav").field("url", url).field("prefix", prefix).finish_non_exhaustive(),
+            Self::File { .. } => f.debug_struct("File").finish_non_exhaustive(),
+            Self::Retired { was } => f.debug_struct("Retired").field("was", was).finish(),
             Self::Folder { path } => f.debug_struct("Folder").field("path", path).finish(),
             Self::Relay { url, registration_code: None } => f.debug_struct("Relay").field("url", url).finish(),
             Self::Relay { url, registration_code: Some(_) } => f.debug_struct("Relay").field("url", url).finish_non_exhaustive(),
@@ -97,6 +162,8 @@ pub enum ConfigError {
     Insecure,
     /// A required field is empty.
     Missing,
+    /// A space set up on a storage this version no longer has (WebDAV).
+    Retired,
 }
 
 impl StorageConfig {
@@ -118,8 +185,8 @@ impl StorageConfig {
     /// which is the place, nor on a relay, which keeps each space under its id).
     pub fn prefix(&self) -> &str {
         match self {
-            Self::S3 { prefix, .. } | Self::Webdav { prefix, .. } => prefix,
-            Self::Folder { .. } | Self::Relay { .. } => "",
+            Self::S3 { prefix, .. } => prefix,
+            Self::File { .. } | Self::Folder { .. } | Self::Relay { .. } | Self::Retired { .. } => "",
         }
     }
 
@@ -127,26 +194,20 @@ impl StorageConfig {
     pub fn host(&self) -> Option<String> {
         let address = match self {
             Self::S3 { endpoint, .. } => endpoint,
-            Self::Webdav { url, .. } | Self::Relay { url, .. } => url,
-            Self::Folder { .. } => return None,
+            Self::Relay { url, .. } => url,
+            Self::File { .. } | Self::Folder { .. } | Self::Retired { .. } => return None,
         };
         Url::parse(address.trim()).ok().and_then(|u| u.host_str().map(str::to_owned))
-    }
-
-    /// The same settings, a WebDAV address without its final `/` (the same place): Lockra up to
-    /// 0.16.1 puts each path right after the address, so `…/dav/` makes `…/dav//…`, which
-    /// Jianguoyun refuses. Invitations carry this form.
-    #[must_use]
-    pub fn without_final_slash(self) -> Self {
-        match self {
-            Self::Webdav { url, prefix, username, password } => Self::Webdav { url: url.trim().trim_end_matches('/').to_owned(), prefix, username, password },
-            other => other,
-        }
     }
 
     /// A folder on this computer.
     pub fn is_folder(&self) -> bool {
         matches!(self, Self::Folder { .. })
+    }
+
+    /// The manual file of this computer.
+    pub fn is_file(&self) -> bool {
+        matches!(self, Self::File { .. })
     }
 
     /// A Lockra relay.
@@ -162,7 +223,9 @@ impl StorageConfig {
             Self::S3 { endpoint, region, bucket, access_key_id, secret_access_key, .. } => {
                 (endpoint, vec![region.as_str(), bucket.as_str(), access_key_id.as_str(), secret_access_key.as_str()])
             }
-            Self::Webdav { url, username, password, .. } => (url, vec![username.as_str(), password.as_str()]),
+            Self::Retired { .. } => return Err(ConfigError::Retired),
+            Self::File { path } if path.as_os_str().is_empty() => return Err(ConfigError::Missing),
+            Self::File { path } => return if path.is_absolute() { Ok(()) } else { Err(ConfigError::Address) },
             Self::Relay { url, .. } if url.trim().is_empty() => return Err(ConfigError::Missing),
             Self::Relay { url, .. } => {
                 let parsed = Url::parse(url.trim()).map_err(|_| ConfigError::Address)?;
@@ -213,33 +276,40 @@ mod tests {
         }
     }
 
-    fn webdav(url: &str) -> StorageConfig {
-        StorageConfig::Webdav { url: url.into(), prefix: String::new(), username: "me".into(), password: Zeroizing::new("app password".into()) }
+    fn file() -> StorageConfig {
+        StorageConfig::File { path: std::env::temp_dir().join("lockra-sync.lockrasync") }
     }
 
     #[test]
-    fn a_webdav_address_loses_its_final_slash_and_nothing_else_changes() {
-        let StorageConfig::Webdav { url, .. } = webdav(" https://dav.jianguoyun.com/dav// ").without_final_slash() else { unreachable!() };
-        assert_eq!(url, "https://dav.jianguoyun.com/dav");
-        let StorageConfig::Webdav { url, .. } = webdav("https://dav.example.com").without_final_slash() else { unreachable!() };
-        assert_eq!(url, "https://dav.example.com");
-        assert_eq!(format!("{:?}", s3("https://s3.example.com/").without_final_slash()), format!("{:?}", s3("https://s3.example.com/")));
+    fn a_webdav_space_is_kept_readable_without_its_credentials() {
+        // A vault of 0.16 and before: the variant must parse, and the address and password drop.
+        let old = serde_json::json!({
+            "kind": "webdav", "url": "https://dav.example.com/dav/", "prefix": "lockra",
+            "username": "me", "password": "app password"
+        });
+        let retired: StorageConfig = serde_json::from_value(old).unwrap();
+        assert_eq!(retired, StorageConfig::Retired { was: "webdav".into() });
+        assert_eq!(retired.validate(), Err(ConfigError::Retired));
+        assert_eq!(retired.prefix(), "");
+        assert_eq!(retired.host(), None);
+        assert!(!format!("{retired:?}").contains("app password"));
+        assert!(!retired.is_folder() && !retired.is_file() && !retired.is_relay());
+        // An unknown kind is kept as such, so a newer vault still opens here.
+        let newer: StorageConfig = serde_json::from_value(serde_json::json!({ "kind": "quantum", "x": 1 })).unwrap();
+        assert_eq!(newer, StorageConfig::Retired { was: "unknown".into() });
     }
 
     #[test]
     fn only_https_or_plain_http_to_this_computer_is_accepted() {
         assert_eq!(s3("https://s3.eu-central-1.amazonaws.com").validate(), Ok(()));
-        assert_eq!(webdav("https://dav.jianguoyun.com/dav/").validate(), Ok(()));
         for local in ["http://127.0.0.1:9000", "http://localhost:9000", "http://[::1]:9000"] {
             assert_eq!(s3(local).validate(), Ok(()), "{local}");
         }
         assert_eq!(s3("http://192.168.1.10:9000").validate(), Err(ConfigError::Insecure));
-        assert_eq!(webdav("http://nas.local/dav").validate(), Err(ConfigError::Insecure));
         assert_eq!(s3("ftp://example.com").validate(), Err(ConfigError::Address));
         assert_eq!(s3("not a url").validate(), Err(ConfigError::Address));
         assert_eq!(s3("https://").validate(), Err(ConfigError::Address));
         // Credentials in the address would be kept, and shown, with it.
-        assert_eq!(webdav("https://me:app-password@dav.example.com/dav/").validate(), Err(ConfigError::Address));
         assert_eq!(s3("https://AKID@s3.example.com").validate(), Err(ConfigError::Address));
     }
 
@@ -250,13 +320,7 @@ mod tests {
         };
         let no_bucket = StorageConfig::S3 { endpoint, region, bucket: " ".into(), prefix, access_key_id, secret_access_key, path_style };
         assert_eq!(no_bucket.validate(), Err(ConfigError::Missing));
-        let no_password = StorageConfig::Webdav {
-            url: "https://dav.example.com".into(),
-            prefix: String::new(),
-            username: "me".into(),
-            password: Zeroizing::new(String::new()),
-        };
-        assert_eq!(no_password.validate(), Err(ConfigError::Missing));
+        assert_eq!(StorageConfig::File { path: PathBuf::new() }.validate(), Err(ConfigError::Missing));
     }
 
     #[test]
@@ -276,7 +340,7 @@ mod tests {
         assert_eq!(serde_json::from_value::<StorageConfig>(json).unwrap(), folder);
         let asked: StorageConfig = serde_json::from_value(serde_json::json!({ "kind": "folder" })).unwrap();
         assert_eq!(asked, StorageConfig::Folder { path: PathBuf::new() });
-        assert!(asked.is_folder() && !webdav("https://dav.example.com").is_folder());
+        assert!(asked.is_folder() && !file().is_folder() && file().is_file());
     }
 
     #[test]
@@ -319,8 +383,6 @@ mod tests {
         let old: StorageConfig = serde_json::from_value(serde_json::json!({ "kind": "relay", "url": "https://relay.example.com" })).unwrap();
         assert_eq!(old, StorageConfig::relay("https://relay.example.com"));
         assert_eq!(coded.without_registration(), old);
-        let dav = webdav("https://dav.example.com");
-        assert_eq!(dav.without_registration(), dav);
     }
 
     #[test]
@@ -330,14 +392,16 @@ mod tests {
         assert_eq!(config.prefix(), "phone/");
         let debug = format!("{config:?}");
         assert!(!debug.contains("wJalr") && !debug.contains("AKIDEXAMPLE"), "{debug}");
-        let dav = webdav("https://dav.jianguoyun.com/dav/");
-        assert_eq!(dav.host().as_deref(), Some("dav.jianguoyun.com"));
-        assert!(!format!("{dav:?}").contains("app password"));
+        let manual = file();
+        assert_eq!(manual.host(), None);
+        assert!(!format!("{manual:?}").contains("lockrasync"), "no path in a debug line");
         assert_eq!(s3("not a url").host(), None);
         // The configuration serializes with its kind, for the vault's local part.
-        let json = serde_json::to_value(&dav).unwrap();
-        assert_eq!(json["kind"], "webdav");
+        let json = serde_json::to_value(&manual).unwrap();
+        assert_eq!(json["kind"], "file");
         let back: StorageConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(back, dav);
+        assert_eq!(back, manual);
+        let asked: StorageConfig = serde_json::from_value(serde_json::json!({ "kind": "file" })).unwrap();
+        assert_eq!(asked, StorageConfig::File { path: PathBuf::new() });
     }
 }

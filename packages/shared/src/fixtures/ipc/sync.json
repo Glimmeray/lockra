@@ -33,6 +33,8 @@
         "state": "idle"
       },
       "last_sync_ms": 1789999940000,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
       "rolled_back": [],
       "unreadable": [
         "ffeeddccbbaa99887766554433221100"
@@ -77,6 +79,8 @@
         "state": "syncing"
       },
       "last_sync_ms": 1789999940000,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
       "rolled_back": [],
       "unreadable": [
         "ffeeddccbbaa99887766554433221100"
@@ -122,6 +126,8 @@
         "at_ms": 1789999940000
       },
       "last_sync_ms": 1789999940000,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
       "rolled_back": [],
       "unreadable": [
         "ffeeddccbbaa99887766554433221100"
@@ -168,6 +174,8 @@
         "at_ms": 1789999995000
       },
       "last_sync_ms": 1789999940000,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
       "rolled_back": [],
       "unreadable": [
         "ffeeddccbbaa99887766554433221100"
@@ -181,10 +189,7 @@
   {
     "space": {
       "storage": {
-        "kind": "webdav",
-        "url": "https://dav.jianguoyun.com/dav/",
-        "prefix": "lockra",
-        "username": "me@example.com"
+        "kind": "file"
       },
       "device_name": "Desktop",
       "devices": [
@@ -201,11 +206,56 @@
         "state": "idle"
       },
       "last_sync_ms": null,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
       "rolled_back": [
         "0a9b8c7d6e5f40312233445566778899"
       ],
       "unreadable": [],
       "keyring_pending": true,
+      "keyring_unsealed": true,
+      "key_saved": false,
+      "snapshot_warning": null
+    }
+  },
+  {
+    "space": {
+      "storage": {
+        "kind": "retired",
+        "was": "webdav"
+      },
+      "device_name": "Desktop",
+      "devices": [
+        {
+          "tag": "6c1f0b5e2d9a4f7380e1c2b3a4d5e6f7",
+          "name": "Desktop",
+          "written_at_ms": 1789999940000,
+          "this_device": true,
+          "app_version": "0.10.0",
+          "passwords": true
+        },
+        {
+          "tag": "0a9b8c7d6e5f40312233445566778899",
+          "name": "Pixel 8",
+          "written_at_ms": 1789996400000,
+          "this_device": false,
+          "app_version": "0.10.0",
+          "passwords": true
+        }
+      ],
+      "status": {
+        "state": "failed",
+        "code": "sync_storage_retired",
+        "at_ms": 1790000000000
+      },
+      "last_sync_ms": 1789999940000,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
+      "rolled_back": [],
+      "unreadable": [
+        "ffeeddccbbaa99887766554433221100"
+      ],
+      "keyring_pending": false,
       "keyring_unsealed": true,
       "key_saved": false,
       "snapshot_warning": null
@@ -242,6 +292,8 @@
         "at_ms": 1790000000000
       },
       "last_sync_ms": 1789999940000,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
       "rolled_back": [],
       "unreadable": [
         "ffeeddccbbaa99887766554433221100"
@@ -282,6 +334,8 @@
         "at_ms": 1790000000000
       },
       "last_sync_ms": 1789999940000,
+      "last_export_ms": 1789999880000,
+      "last_import_ms": 1789999820000,
       "rolled_back": [],
       "unreadable": [
         "ffeeddccbbaa99887766554433221100"

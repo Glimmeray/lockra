@@ -221,6 +221,9 @@ describe("TauriBackend", () => {
       backup_save: "b.lockrabackup",
       backup_pick_dir: null,
       sync_pick_folder: "C:\\Users\\me\\OneDrive\\Lockra",
+      sync_pick_file: "phone.lockrasync",
+      sync_export_file: "lockra-sync.lockrasync",
+      sync_import_file: true,
       restore_pick: false,
       export_otpauth_file: "x.txt",
       sync_scan_join: true,
@@ -236,23 +239,21 @@ describe("TauriBackend", () => {
     expect(await backend.saveBackup()).toBe("b.lockrabackup");
     expect(await backend.pickBackupDir()).toBeNull();
     expect(await backend.pickSyncFolder()).toBe("C:\\Users\\me\\OneDrive\\Lockra");
+    expect(await backend.pickSyncFile()).toBe("phone.lockrasync");
+    expect(await backend.exportSyncFile()).toBe("lockra-sync.lockrasync");
+    expect(await backend.importSyncFile()).toBe(true);
     expect(await backend.pickRestoreFile()).toBe(false);
     expect(await backend.exportOtpauthFile(["a"], "pw")).toBe("x.txt");
     // Without a password: the fingerprint, with the prompt's words.
     expect(await backend.exportOtpauthFile(["a"], undefined, "export")).toBe("x.txt");
     const join = { password: "pw", deviceName: "Phone" };
     expect(await backend.scanJoin({ prompt: "Point at it", cancel: "Cancel" }, join)).toBe(true);
-    const dav = {
-      kind: "webdav",
-      url: "https://dav.jianguoyun.com/dav/",
-      prefix: "我的坚果云/Lockra",
-      username: "me@example.com",
-      password: "app password",
-    } as const;
+    // A manual sync file carries no address: the shell's dialog chose it.
+    const file = { kind: "file" } as const;
     expect(
       await backend.scanJoin(
         { prompt: "Point at it", cancel: "Cancel" },
-        { ...join, storage: dav },
+        { ...join, storage: file },
       ),
     ).toBe(true);
     expect(
@@ -274,6 +275,9 @@ describe("TauriBackend", () => {
       ["backup_save", { separatePassword: null }],
       ["backup_pick_dir", undefined],
       ["sync_pick_folder", undefined],
+      ["sync_pick_file", undefined],
+      ["sync_export_file", undefined],
+      ["sync_import_file", undefined],
       ["restore_pick", undefined],
       ["export_otpauth_file", { entryIds: ["a"], password: "pw", reason: null }],
       ["export_otpauth_file", { entryIds: ["a"], password: null, reason: "export" }],
@@ -297,7 +301,7 @@ describe("TauriBackend", () => {
           password: "pw",
           deviceName: "Phone",
           spacePassword: null,
-          storage: dav,
+          storage: file,
           reason: null,
         },
       ],

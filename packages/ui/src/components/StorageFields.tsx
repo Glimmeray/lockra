@@ -1,4 +1,4 @@
-// A sync storage's fields: a Lockra relay the user runs, S3-compatible or WebDAV
+// A sync storage's fields: a Lockra relay the user runs, S3-compatible, a manual sync file
 // (the desktop's Settings › Sync and the phone's sync pages), or on the desktop a folder a cloud
 // drive keeps in sync; the form's logic is @lockra/shared's storage-form and storage-presets.
 import {
@@ -8,6 +8,7 @@ import {
   type StorageForm,
   errorText,
   isLockraError,
+  isStorageFailure,
   presetProblem,
   presetsOf,
   withPreset,
@@ -21,23 +22,20 @@ import { Segmented } from "./Segmented";
 import { Select } from "./Select";
 import { Toggle } from "./Toggle";
 
-type FailureHint = "awsPartition" | "appPassword" | "ossDomain" | "cosBucket";
+type FailureHint = "awsPartition" | "ossDomain" | "cosBucket";
 
 /** What a failed connection most likely means for a preset, beyond the error itself. */
 function failureHint(preset: PresetId, failure: ErrorCode | undefined): FailureHint | null {
   const denied = failure === "sync_denied" || failure === "sync_wrong_credentials";
   if ((preset === "aws" || preset === "aws-cn") && denied) return "awsPartition";
-  if ((preset === "jianguoyun" || preset === "nextcloud") && failure === "sync_denied") {
-    return "appPassword";
-  }
   if (preset === "oss" && (denied || failure === "sync_storage_failed")) return "ossDomain";
   if (preset === "cos" && failure === "sync_storage_failed") return "cosBucket";
   return null;
 }
 
-/** The storage's fields: a Lockra relay, S3-compatible or WebDAV, by provider. `lg` is the
- *  phone's: taller fields. `failure` is the error the last attempt with these settings ended in.
- *  With `pickFolder` (the desktop's folder dialog), a folder a cloud drive keeps in sync is
+/** The storage's fields: a Lockra relay, S3-compatible, a manual sync file, by provider. `lg` is
+ *  the phone's: taller fields. `failure` is the error the last attempt with these settings ended
+ *  in. With `pickFolder` (the desktop's folder dialog), a folder a cloud drive keeps in sync is
  *  offered too: the dialog chooses it, and the form only shows it. */
 export function StorageFields({
   form,
@@ -45,15 +43,18 @@ export function StorageFields({
   size = "md",
   failure,
   pickFolder,
-  webdavOnly = false,
+  pickFile,
+  manualOnly = false,
 }: {
   form: StorageForm;
   onChange: (patch: Partial<StorageForm>) => void;
   size?: "md" | "lg";
   failure?: ErrorCode;
   pickFolder?: () => Promise<string | null>;
-  /** New vaults and joins in the personal build use WebDAV only. */
-  webdavOnly?: boolean;
+  /** The shell's open dialog for the manual sync file: what it chose is shown, never its path. */
+  pickFile?: () => Promise<string | null>;
+  /** The personal build: the manual sync file, or a relay of one's own; no cloud account. */
+  manualOnly?: boolean;
 }) {
   const t = useT();
   const regionsId = useId();
@@ -61,40 +62,49 @@ export function StorageFields({
   const [pickError, setPickError] = useState<ErrorCode | undefined>(undefined);
   const preset = PRESETS[form.preset].kind === form.kind ? PRESETS[form.preset] : null;
   const fields =
-    preset?.fields ?? (form.kind === "s3" ? ["endpoint", "region", "pathStyle"] : ["url"]);
+    preset?.fields ?? (form.kind === "s3" ? ["endpoint", "region", "pathStyle"] : []);
   const has = (field: (typeof fields)[number]) => fields.includes(field);
   // Every change goes through the preset, which fills in what it decides.
   const change = (patch: Partial<StorageForm>) => onChange(withPreset(form, patch));
   const problem = presetProblem(form);
   // The custom presets ask for every field and have nothing to add.
   const hinted = preset?.id;
-  const hint =
-    hinted === undefined || hinted === "s3-custom" || hinted === "webdav-custom"
-      ? ""
-      : t(`sync.storage.presetHints.${hinted}`);
+  const hint = hinted === undefined || hinted === "s3-custom" ? "" : t(`sync.storage.presetHints.${hinted}`);
   const failed = failureHint(form.preset, failure);
+  // A failure of the storage itself shows here, with the fields that have to change: beside the
+  // master password it would read as that password's fault.
+  const failureLine = failure !== undefined && isStorageFailure(failure) && (
+    <p role="alert" className="text-[12px] text-danger" data-testid="storage-error">
+      {errorText(t, failure)}
+    </p>
+  );
   const address = preset?.address ? (form.kind === "s3" ? form.endpoint : form.url) : "";
   const regionError =
     problem === "awsChinaRegion" || problem === "awsGlobalRegion" || problem === "regionFormat"
       ? t(`sync.storage.problems.${problem}`)
       : undefined;
-  const pick = async () => {
-    if (!pickFolder) return;
+  const pick = async (picker: (() => Promise<string | null>) | undefined, field: "folder" | "file") => {
+    if (!picker) return;
     setPicking(true);
     setPickError(undefined);
     try {
-      const folder = await pickFolder();
-      if (folder !== null) change({ folder });
+      const chosen = await picker();
+      if (chosen === null) return;
+      if (field === "folder") change({ folder: chosen });
+      else change({ file: chosen });
     } catch (error: unknown) {
       setPickError(isLockraError(error) ? error.code : "internal");
     } finally {
       setPicking(false);
     }
   };
-  const kinds = webdavOnly
-    ? [{ value: "webdav" as const, label: t("sync.storage.webdav") }]
+  const kinds = manualOnly
+    ? [
+        { value: "file" as const, label: t("sync.storage.file") },
+        { value: "relay" as const, label: t("sync.storage.relay") },
+      ]
     : [
-        { value: "webdav" as const, label: t("sync.storage.webdav") },
+        { value: "file" as const, label: t("sync.storage.file") },
         { value: "s3" as const, label: t("sync.storage.s3") },
         ...(pickFolder !== undefined || form.kind === "folder"
           ? [{ value: "folder" as const, label: t("sync.storage.folder") }]
@@ -104,7 +114,7 @@ export function StorageFields({
   const kindHint = {
     relay: t("sync.storage.relayHint"),
     s3: t("sync.storage.s3Hint"),
-    webdav: t("sync.storage.webdavHint"),
+    file: t("sync.storage.fileHint"),
     folder: t("sync.storage.folderHint"),
   }[form.kind];
   const kindSwitch = (
@@ -175,6 +185,47 @@ export function StorageFields({
           autoCapitalize="characters"
           data-testid="storage-relay-code"
         />
+        {failureLine}
+      </div>
+    );
+  }
+  if (form.kind === "file") {
+    return (
+      <div className="flex flex-col gap-3" data-testid="storage-fields">
+        {kindSwitch}
+        <p className="text-[12px] text-fg-subtle">{t("sync.storage.fileBody")}</p>
+        {pickFile && (
+          <div className="flex min-w-0 flex-col gap-1" data-testid="storage-file">
+            <div className="text-[12px] text-fg-muted">{t("sync.storage.fileLabel")}</div>
+            {form.file === "" ? (
+              <div className="text-[13px] text-fg-subtle">{t("sync.storage.fileNone")}</div>
+            ) : (
+              <div
+                className="min-w-0 font-mono text-[12px] break-all text-fg"
+                data-testid="storage-file-name">
+                {form.file}
+              </div>
+            )}
+          </div>
+        )}
+        {pickFile && (
+          <Button
+            variant="outline"
+            icon="fileText"
+            size={size}
+            loading={picking}
+            onClick={() => void pick(pickFile, "file")}
+            className="self-start"
+            data-testid="storage-file-pick">
+            {t(form.file === "" ? "sync.storage.fileChoose" : "sync.storage.fileChange")}
+          </Button>
+        )}
+        {pickError !== undefined && (
+          <p className="text-[12px] text-danger" role="alert">
+            {errorText(t, pickError)}
+          </p>
+        )}
+        {failureLine}
       </div>
     );
   }
@@ -201,7 +252,7 @@ export function StorageFields({
             icon="folder"
             size={size}
             loading={picking}
-            onClick={() => void pick()}
+            onClick={() => void pick(pickFolder, "folder")}
             className="self-start"
             data-testid="storage-folder-pick">
             {t(form.folder === "" ? "sync.storage.folderChoose" : "sync.storage.folderChange")}
@@ -212,6 +263,7 @@ export function StorageFields({
             {errorText(t, pickError)}
           </p>
         )}
+        {failureLine}
       </div>
     );
   }
@@ -219,8 +271,7 @@ export function StorageFields({
     <div className="flex flex-col gap-3" data-testid="storage-fields">
       {kindSwitch}
       {providers}
-      {form.kind === "s3" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
           {has("endpoint") && (
             <Input
               size={size}
@@ -307,53 +358,6 @@ export function StorageFields({
             autoComplete="off"
           />
         </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {has("url") && (
-            <Input
-              size={size}
-              label={t("sync.storage.url")}
-              value={form.url}
-              onChange={(e) => change({ url: e.target.value })}
-              placeholder="https://…"
-              help={t("sync.storage.urlHint")}
-              mono
-              spellCheck={false}
-              className="sm:col-span-2"
-            />
-          )}
-          {has("host") && (
-            <Input
-              size={size}
-              label={t("sync.storage.host")}
-              value={form.host}
-              onChange={(e) => change({ host: e.target.value })}
-              placeholder="cloud.example.com"
-              help={t("sync.storage.hostHint")}
-              mono
-              spellCheck={false}
-              autoComplete="off"
-              className="sm:col-span-2"
-            />
-          )}
-          <Input
-            size={size}
-            label={t("sync.storage.username")}
-            value={form.username}
-            onChange={(e) => change({ username: e.target.value })}
-            spellCheck={false}
-            autoComplete="off"
-          />
-          <PasswordField
-            size={size}
-            label={t("sync.storage.password")}
-            value={form.password}
-            onChange={(password) => change({ password })}
-            help={t("sync.storage.passwordHint")}
-            autoComplete="off"
-          />
-        </div>
-      )}
       {address !== "" && (
         <p className="min-w-0 break-all text-[12px] text-fg-subtle" data-testid="storage-address">
           {t("sync.storage.address")}: <span className="font-mono text-fg-muted">{address}</span>
@@ -384,6 +388,7 @@ export function StorageFields({
           </div>
         )}
       </div>
+      {failureLine}
       {failed !== null && (
         <p className="text-[12px] text-warning" role="status" data-testid="storage-failure-hint">
           {t(`sync.storage.failures.${failed}`)}

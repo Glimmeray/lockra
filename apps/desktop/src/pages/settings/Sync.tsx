@@ -6,6 +6,7 @@ import {
   formSummary,
   formatBytes,
   isLockraError,
+  isStorageFailure,
   relativeTime,
   storageComplete,
   storageConfig,
@@ -114,6 +115,7 @@ function CreateForm({ onCancel }: { onCancel: () => void }) {
         device_name: deviceName,
       }),
     );
+    // Passwords go after each attempt, as everywhere else in the app.
     setPassword("");
   };
   return (
@@ -126,7 +128,7 @@ function CreateForm({ onCancel }: { onCancel: () => void }) {
         form={storage}
         onChange={(patch) => setStorage((form) => ({ ...form, ...patch }))}
         pickFolder={() => backend.pickSyncFolder()}
-        webdavOnly
+        manualOnly
       />
       <div className="grid gap-3 sm:grid-cols-2">
         <Input
@@ -141,7 +143,11 @@ function CreateForm({ onCancel }: { onCancel: () => void }) {
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
-          error={submit.error === undefined ? undefined : errorText(t, submit.error)}
+          error={
+            submit.error === undefined || isStorageFailure(submit.error)
+              ? undefined
+              : errorText(t, submit.error)
+          }
         />
       </div>
       <div className="flex items-center gap-2">
@@ -198,15 +204,17 @@ function SyncOn({ space }: { space: SyncSpaceView }) {
             <LampText tone={line.tone} size="sm" pulse={syncing}>
               <span data-testid="sync-status">{line.text}</span>
             </LampText>
-            <Button
-              size="sm"
-              variant="outline"
-              icon="refresh"
-              disabled={syncing}
-              onClick={() => void dispatch({ command: "sync_now" })}
-              data-testid="sync-now">
-              {t("sync.status.now")}
-            </Button>
+            {space.storage.kind !== "file" && (
+              <Button
+                size="sm"
+                variant="outline"
+                icon="refresh"
+                disabled={syncing}
+                onClick={() => void dispatch({ command: "sync_now" })}
+                data-testid="sync-now">
+                {t("sync.status.now")}
+              </Button>
+            )}
           </div>
         </StatusRow>
         <StorageRow space={space} />
@@ -220,6 +228,12 @@ function SyncOn({ space }: { space: SyncSpaceView }) {
         </StatusRow>
         <DeviceNameRow space={space} />
       </SettingsRows>
+      {space.storage.kind === "retired" && (
+        <Banner tone="warn" marker="icon" title={t("sync.retired.title")} data-testid="sync-retired">
+          {t("sync.retired.body")}
+        </Banner>
+      )}
+      {space.storage.kind === "file" && <ManualSync space={space} />}
       {space.rolled_back.length > 0 && (
         <div data-testid="sync-rolled-back">
           <Banner tone="warn" marker="icon">
@@ -379,6 +393,53 @@ function SyncOn({ space }: { space: SyncSpaceView }) {
   );
 }
 
+function ManualSync({ space }: { space: SyncSpaceView }) {
+  const t = useT();
+  const now = useClock();
+  const { backend } = useBackend();
+  const [busy, setBusy] = useState<"export" | "import" | null>(null);
+  const [notice, setNotice] = useState<{ error: boolean; text: string } | undefined>(undefined);
+  const run = async (kind: "export" | "import") => {
+    setBusy(kind);
+    setNotice(undefined);
+    try {
+      const done =
+        kind === "export"
+          ? await backend.exportSyncFile().then((name) => name !== null && t("sync.manual.exported", { file: name }))
+          : (await backend.importSyncFile()) && t("sync.manual.imported");
+      if (done !== false && done !== undefined) setNotice({ error: false, text: done });
+    } catch (failure: unknown) {
+      setNotice({ error: true, text: errorText(t, isLockraError(failure) ? failure.code : "internal") });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const last = [
+    space.last_export_ms === null ? undefined : t("sync.manual.lastExport", { when: relativeTime(t, space.last_export_ms, now) }),
+    space.last_import_ms === null ? undefined : t("sync.manual.lastImport", { when: relativeTime(t, space.last_import_ms, now) }),
+  ].filter((line) => line !== undefined);
+  return (
+    <SettingsSection title={t("sync.manual.title")} description={t("sync.manual.body")} data-testid="sync-manual">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button icon="archive" variant="outline" loading={busy === "export"} disabled={busy !== null} onClick={() => void run("export")} data-testid="sync-export-file">
+          {t("sync.manual.export")}
+        </Button>
+        <Button icon="fileText" variant="outline" loading={busy === "import"} disabled={busy !== null} onClick={() => void run("import")} data-testid="sync-import-file">
+          {t("sync.manual.import")}
+        </Button>
+      </div>
+      <p className="mt-2 text-[12px] text-fg-subtle" data-testid="sync-manual-last">
+        {last.length === 0 ? t("sync.manual.never") : last.join(" · ")}
+      </p>
+      {notice !== undefined && (
+        <p role={notice.error ? "alert" : "status"} className={`mt-1 text-[12px] ${notice.error ? "text-danger" : "text-success"}`}>
+          {notice.text}
+        </p>
+      )}
+    </SettingsSection>
+  );
+}
+
 function StorageRow({ space }: { space: SyncSpaceView }) {
   const t = useT();
   const { backend } = useBackend();
@@ -389,7 +450,10 @@ function StorageRow({ space }: { space: SyncSpaceView }) {
   // Settings that point where the space is not yet, kept with the password while the move is asked.
   const [moving, setMoving] = useState<StorageConfig | null>(null);
   const submit = useSubmit();
-  const ready = storageComplete(form) && password !== "";
+  const ready =
+    storageComplete(form) &&
+    (form.kind !== "file" || form.file !== "") &&
+    password !== "";
   const save = async (storage: StorageConfig, move: boolean) => {
     let ask = false;
     const done = await submit.run(async () => {
@@ -459,6 +523,7 @@ function StorageRow({ space }: { space: SyncSpaceView }) {
             form={form}
             onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
             pickFolder={() => backend.pickSyncFolder()}
+            pickFile={() => backend.pickSyncFile()}
           />
           <PasswordField
             label={t("sync.masterPassword")}
@@ -466,7 +531,11 @@ function StorageRow({ space }: { space: SyncSpaceView }) {
             onChange={setPassword}
             autoComplete="current-password"
             className="max-w-[24rem]"
-            error={submit.error === undefined ? undefined : errorText(t, submit.error)}
+            error={
+              submit.error === undefined || isStorageFailure(submit.error)
+                ? undefined
+                : errorText(t, submit.error)
+            }
           />
           <div className="flex items-center gap-2">
             <Button variant="primary" type="submit" loading={submit.busy} disabled={!ready}>

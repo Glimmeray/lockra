@@ -250,9 +250,9 @@ async fn a_watch_hears_another_device_and_stops_when_dropped() {
     store.put(&device_path("", space, OTHER), b"after".to_vec(), PutCondition::Always).await.unwrap();
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert!(heard.try_recv().is_err(), "a dropped watch hears nothing more");
-    // Nothing to watch on S3 or WebDAV; a relay watch needs a runtime, which a test has.
-    let dav = StorageConfig::Webdav { url: "https://dav.example.com/".into(), prefix: String::new(), username: "me".into(), password: "pw".to_owned().into() };
-    assert!(watch(&dav, &access, "x/", Box::new(|| {})).unwrap().is_none());
+    // Nothing to watch on S3 or a manual file; a relay watch needs a runtime, which a test has.
+    let manual = StorageConfig::File { path: std::env::temp_dir().join("space.lockrasync") };
+    assert!(watch(&manual, &access, "x/", Box::new(|| {})).unwrap().is_none());
     relay.stop().await;
 }
 

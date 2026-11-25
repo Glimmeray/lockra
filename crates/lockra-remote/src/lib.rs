@@ -1,5 +1,5 @@
 //! The storage of a sync space, as lockra-sync's [`RemoteStore`] (docs/security.md, "Sync"):
-//! S3-compatible object storage or WebDAV over HTTP, through Apache OpenDAL, a folder of this
+//! S3-compatible object storage, through Apache OpenDAL, a manual sync file or a folder of this
 //! computer that a cloud drive keeps in sync ([`FolderStore`]), or a Lockra relay
 //! ([`RelayStore`]). [`open`] picks the one a configuration names.
 //!
@@ -10,6 +10,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod file;
 mod folder;
 mod relay;
 mod watch;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+pub use file::FileStore;
 pub use folder::FolderStore;
 use futures_util::StreamExt as _;
 pub use lockra_sync::{ConfigError, SpaceAccess, StorageConfig};
@@ -41,13 +43,18 @@ const MAX_REDIRECTS: usize = 5;
 /// The storage `config` names for the space `access` belongs to, nothing contacted yet: over HTTP,
 /// in a folder of this computer, or on a relay (which is shown `access`).
 pub fn open(config: &StorageConfig, access: &SpaceAccess) -> Result<Arc<dyn RemoteStore>, SyncError> {
+    if let StorageConfig::Retired { was } = config {
+        return Err(SyncError::Retired(was.clone()));
+    }
     config.validate().map_err(|e| SyncError::Storage(format!("{e:?}")))?;
     match config {
+        StorageConfig::File { path } => Ok(Arc::new(FileStore::new(path))),
         StorageConfig::Folder { path } => Ok(Arc::new(FolderStore::new(path))),
         StorageConfig::Relay { url, registration_code } => {
             Ok(Arc::new(RelayStore::open(url, access)?.with_registration(registration_code.as_deref().map(String::as_str))))
         }
-        StorageConfig::S3 { .. } | StorageConfig::Webdav { .. } => Ok(Arc::new(Storage::open(config)?)),
+        StorageConfig::Retired { was } => Err(SyncError::Retired(was.clone())),
+        StorageConfig::S3 { .. } => Ok(Arc::new(Storage::open(config)?)),
     }
 }
 
@@ -83,14 +90,9 @@ impl Storage {
                 }
                 (Operator::new(builder).map_err(map)?, true)
             }
-            StorageConfig::Webdav { url, username, password, .. } => {
-                // OpenDAL puts the paths, which start with `/`, right after the address: one
-                // ending in `/` (Jianguoyun's own, Nextcloud's) would make every path `//…`.
-                let endpoint = url.trim().trim_end_matches('/');
-                let builder = opendal::services::Webdav::default().endpoint(endpoint).username(username.trim()).password(password);
-                (Operator::new(builder).map_err(map)?, false)
+            StorageConfig::File { .. } | StorageConfig::Folder { .. } | StorageConfig::Relay { .. } | StorageConfig::Retired { .. } => {
+                return Err(SyncError::Storage("not reached through OpenDAL".into()));
             }
-            StorageConfig::Folder { .. } | StorageConfig::Relay { .. } => return Err(SyncError::Storage("not reached through OpenDAL".into())),
         };
         let transport = opendal::HttpTransporter::new(opendal_http_transport_reqwest::ReqwestTransport::new(http_client()?));
         let operator = operator
@@ -185,8 +187,8 @@ fn redirect_allowed(url: &Url) -> bool {
 }
 
 /// The storage's error, as the sync engine tells them apart. OpenDAL classifies by service: a
-/// WebDAV server refusing the credentials (401) is left `Unexpected` with its response attached,
-/// and a failure retried until the attempts ran out is marked persistent rather than temporary.
+/// server refusing the credentials (401) is left `Unexpected` with its response attached, and a
+/// failure retried until the attempts ran out is marked persistent rather than temporary.
 fn map(error: opendal::Error) -> SyncError {
     let text = error.to_string();
     match error.kind() {
@@ -275,7 +277,7 @@ impl RemoteStore for Storage {
                 };
                 match write.await {
                     Ok(meta) => return Ok(meta.etag().map(str::to_owned)),
-                    // An S3-compatible service without conditional writes: write as WebDAV does
+                    // An S3-compatible service without conditional writes: write unconditionally
                     // from now on.
                     Err(e) if e.kind() == ErrorKind::Unsupported => self.conditional.store(false, Ordering::Relaxed),
                     Err(e) => return Err(map(e)),
@@ -314,10 +316,6 @@ mod tests {
         }
     }
 
-    fn webdav(url: &str) -> StorageConfig {
-        StorageConfig::Webdav { url: url.into(), prefix: String::new(), username: "me".into(), password: Zeroizing::new("app password".into()) }
-    }
-
     #[test]
     fn storage_errors_map_to_what_the_engine_distinguishes() {
         assert_eq!(map(opendal::Error::new(ErrorKind::PermissionDenied, "403")), SyncError::Denied);
@@ -327,9 +325,7 @@ mod tests {
         assert!(matches!(map(opendal::Error::new(ErrorKind::Unexpected, "timeout").set_temporary()), SyncError::Network(_)));
         // Retried until the attempts ran out.
         assert!(matches!(map(opendal::Error::new(ErrorKind::Unexpected, "dns").set_temporary().set_persistent()), SyncError::Network(_)));
-        // WebDAV's 401, as OpenDAL leaves it.
-        let unauthorized = opendal::Error::new(ErrorKind::Unexpected, "").with_context("response", "Parts { status: 401, version: HTTP/1.1 }");
-        assert_eq!(map(unauthorized), SyncError::Denied);
+
         assert!(matches!(map(opendal::Error::new(ErrorKind::Unexpected, "400")), SyncError::Storage(_)));
         assert!(matches!(map(opendal::Error::new(ErrorKind::ConfigInvalid, "NoSuchBucket")), SyncError::Storage(_)));
     }
@@ -385,72 +381,11 @@ mod tests {
         assert_eq!(answer.map(|found| found.map(|(bytes, _)| bytes.len())), Err(SyncError::Corrupted));
     }
 
-    /// A WebDAV server with nothing in it yet: PROPFIND finds nothing, MKCOL and PUT take what they
-    /// are given. It records each request's method and target.
-    async fn recording_dav_server() -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
-        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let record = Arc::clone(&seen);
-        tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let record = Arc::clone(&record);
-                tokio::spawn(async move {
-                    // The head, then the body it announces.
-                    let mut request = Vec::new();
-                    let mut chunk = [0u8; 4096];
-                    let head_end = loop {
-                        match socket.read(&mut chunk).await {
-                            Ok(0) | Err(_) => return,
-                            Ok(read) => request.extend_from_slice(&chunk[..read]),
-                        }
-                        if let Some(at) = request.windows(4).position(|w| w == b"\r\n\r\n") {
-                            break at + 4;
-                        }
-                    };
-                    let head = String::from_utf8_lossy(&request[..head_end]).into_owned();
-                    let length = head
-                        .lines()
-                        .find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
-                        .unwrap_or(0);
-                    while request.len() < head_end + length {
-                        match socket.read(&mut chunk).await {
-                            Ok(0) | Err(_) => break,
-                            Ok(read) => request.extend_from_slice(&chunk[..read]),
-                        }
-                    }
-                    let line = head.lines().next().unwrap_or_default();
-                    let target = line.rsplit_once(' ').map_or(line, |(start, _)| start);
-                    record.lock().unwrap().push(target.to_owned());
-                    let status = if line.starts_with("PROPFIND") { "404 Not Found" } else { "201 Created" };
-                    let _ = socket.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
-                });
-            }
-        });
-        (port, seen)
-    }
-
-    #[tokio::test]
-    async fn a_webdav_address_ending_in_a_slash_is_not_doubled() {
-        // Jianguoyun's own address ends in `/`, and a path with `//` fails there as if the server
-        // could not be reached.
-        let (port, seen) = recording_dav_server().await;
-        let storage = Storage::open(&webdav(&format!("http://127.0.0.1:{port}/dav/"))).unwrap();
-        assert!(storage.list("lockra-sync-v1/space/devices/").await.unwrap().is_empty());
-        storage.put("lockra-sync-v1/space/devices/a.lks", b"x".to_vec(), PutCondition::Always).await.unwrap();
-        let seen = seen.lock().unwrap().clone();
-        assert!(seen.iter().any(|r| r == "PROPFIND /dav/lockra-sync-v1/space/devices/"), "{seen:?}");
-        assert!(seen.iter().any(|r| r == "MKCOL /dav/lockra-sync-v1/"), "{seen:?}");
-        assert!(seen.iter().any(|r| r == "PUT /dav/lockra-sync-v1/space/devices/a.lks"), "{seen:?}");
-        assert!(seen.iter().all(|r| !r.contains("//")), "{seen:?}");
-    }
-
     #[tokio::test]
     async fn an_unreachable_storage_is_a_network_failure() {
         // A closed port on this computer: refused at once, retried, then given up.
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let storage = Storage::open(&webdav(&format!("http://127.0.0.1:{port}/dav/"))).unwrap();
+        let storage = Storage::open(&s3(&format!("http://127.0.0.1:{port}"))).unwrap();
         assert!(matches!(storage.list("x/").await, Err(SyncError::Network(_))));
     }
 
@@ -500,9 +435,11 @@ SHA1 Fingerprint=A2:02:CB:5D:D0:58:4A:A7:0F:66:C1:BF:96:49:A9:95:DF:35:7C:15
     fn opening_builds_a_client_without_contacting_anything() {
         let storage = Storage::open(&s3("https://s3.eu-central-1.amazonaws.com")).unwrap();
         assert!(storage.conditional_puts());
-        let dav = Storage::open(&webdav("https://dav.example.com/dav/")).unwrap();
-        assert!(!dav.conditional_puts());
         assert!(Storage::open(&s3("http://10.0.0.1")).is_err());
+        assert!(matches!(
+            open(&StorageConfig::Retired { was: "webdav".into() }, &SpaceAccess::of(&lockra_sync::SyncKey::generate().unwrap())),
+            Err(SyncError::Retired(_))
+        ));
         assert!(format!("{storage:?}").contains("conditional"));
     }
 }

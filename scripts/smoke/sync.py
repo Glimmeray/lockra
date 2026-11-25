@@ -17,7 +17,7 @@ one phase per app start:
 
 Then the same through a Lockra relay (lockra-relay on 127.0.0.1, its data folder read back):
 
-  r1 device C: the storage form starts on WebDAV and a relay on one's own; this test's relay
+  r1 device C: the storage form starts on the manual sync file, and offers a relay on one's own; this test's relay
      registers new spaces by code, so C is refused without one, then sets up a space with the code
      `lockra-relay new-code` made, and shows an invitation: its QR code and "Copy the pairing link",
      which puts the plain invitation on the X clipboard (kept for device D); no "Can't scan?" and no
@@ -250,7 +250,7 @@ class Phase:
         self.web.invoke({"command": "settings_set", "settings": {**settings, "locale": "zh-cn", "follow_system_theme": False, "theme": "light", "reduce_motion": True}})
 
     def storage_form(self, scope):
-        # The form starts on WebDAV, storage of one's own; this smoke test syncs through S3.
+        # The form starts on the manual sync file; this smoke test syncs through S3.
         self.web.click(self.web.wait(xpath=f"{scope}//*[@role='radio'][normalize-space()='S3 兼容']"))
         self.fill("服务地址", self.args.s3, scope)
         self.fill("区域", REGION, scope)
@@ -417,7 +417,7 @@ class Phase:
         web.click(web.wait(css="[data-testid=sync-create-open]"))
         scope = "//*[@data-testid='sync-create']"
         # The form starts on storage of one's own; a relay is this smoke test's, on this computer.
-        web.wait(xpath=f"{scope}//*[@role='radio'][@aria-checked='true'][normalize-space()='WebDAV']")
+        web.wait(xpath=f"{scope}//*[@role='radio'][@aria-checked='true'][normalize-space()='文件（手动）']")
         web.click(web.wait(xpath=f"{scope}//*[@role='radio'][normalize-space()='Lockra 中继']"))
         self.fill("中继地址", self.args.relay, scope)
         self.fill("这台设备的名称", "台式机", scope)

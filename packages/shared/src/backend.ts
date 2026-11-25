@@ -69,6 +69,14 @@ export interface Backend {
    *  sync: the core keeps it for the next storage `{ kind: "folder" }`. The folder, to show, or
    *  `null` when cancelled. */
   pickSyncFolder(): Promise<string | null>;
+  /** Native open dialog → the manual sync file another device exported, kept in the core for
+   *  `sync_join`. The file name, to show, or `null` when cancelled; its bytes never come here. */
+  pickSyncFile(): Promise<string | null>;
+  /** Native save dialog → the manual sync file of this space. The file name, or `null`. */
+  exportSyncFile(): Promise<string | null>;
+  /** Native open dialog → another device's manual sync file, folded in here. `false` when
+   *  cancelled. */
+  importSyncFile(): Promise<boolean>;
   /** The browser integration (the desktop's): the chosen browsers' native-messaging manifests
    *  written and Lockra listening for the extension; every browser's status after. */
   browserEnable(browsers: readonly BrowserId[]): Promise<BrowserStatus[]>;

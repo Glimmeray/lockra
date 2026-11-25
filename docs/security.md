@@ -339,8 +339,8 @@ Password management's browser extension (since 0.10.0) is a thin client: it keep
 ## Sync
 
 - **Off unless set up.** Sync stays off until the user sets up a space: on a Lockra relay the user runs ("The relay" below), on an
-  S3-compatible bucket or a WebDAV folder of their own, or, on a computer, in a folder their cloud
-  drive's client keeps in sync. With a space, Lockra contacts that storage only while the vault is
+  S3-compatible bucket of their own, in a manual sync file, or, on a computer, in a folder their
+  cloud drive's client keeps in sync. With a space, Lockra contacts that storage only while the vault is
   unlocked: at unlock, 3 s after a change, every minute while
   the app is in front (every 5 minutes behind other windows and after a failed run), when the
   desktop window comes back to the front once the last run is 30 s old, and on **Sync now**. A
@@ -379,7 +379,7 @@ Password management's browser extension (since 0.10.0) is a thin client: it keep
   device keeps the data key in its vault's encrypted local part and needs neither secret again.
 - **No object has two writers.** A device writes only its own snapshot, its keyring inside, so
   runs on different devices never write the same object: no lock and no conditional write is
-  needed, and S3 and WebDAV (which has no conditional writes) behave alike. What the space holds is
+  needed, and storage with and without conditions behaves alike. What the space holds is
   the merge of the snapshots, whatever order the runs take, so changes made at the same moment on
   two devices are both kept. Another device only ever deletes a snapshot (removing a device); a
   device still in use writes it again on its next run.
@@ -405,8 +405,8 @@ Password management's browser extension (since 0.10.0) is a thin client: it keep
   from the vault and compared); an invitation that carries storage credentials is never copied.
   A space in a cloud drive's folder invites with the keys alone: the folder is of no use on
   another device, and no path is taken from an invitation. The joining device reaches the space its
-  own way (the same drive's folder on a computer, its WebDAV on a phone) and checks it is that
-  space, as when the storage settings change. An invitation of Lockra up to 0.8.2, which carries
+  own way (the same drive's folder on a computer, a storage of its own on a phone) and checks it is
+  that space, as when the storage settings change. An invitation of Lockra up to 0.8.2, which carries
   no data key, is refused with a word to update the device that shows it.
   Without another device, a recovery: the storage settings and the sync key typed in, with the
   master password of a device in the space, which opens that device's keyring. A device with no
@@ -436,8 +436,8 @@ Password management's browser extension (since 0.10.0) is a thin client: it keep
   platform verifier would ask Android through JNI glue that needs unsafe code), so an authority
   the user installed is not trusted, as for any app that does not opt in to them. Plain HTTP is
   refused except to this computer (the tests' servers), and a redirect may not lead to it either.
-  The requests carry the storage's credentials (S3 signatures, WebDAV basic authentication inside
-  TLS; a relay's access token, below) and ciphertext. A cloud drive's folder is no transport of Lockra's: Lockra reads and writes
+  The requests carry the storage's credentials (S3 signatures, a relay's access token below) and
+  ciphertext. A cloud drive's folder is no transport of Lockra's: Lockra reads and writes
   local files, and the drive's own client carries them.
 - **A new master password** re-wraps this device's keyring, which its next run writes with the
   snapshot (the data key stays); until then the old password still joins new devices through this
@@ -559,7 +559,7 @@ holds, the space's snapshots as the devices sealed them, and is trusted with no 
   are to be changed too. The app says so where it shows an invitation or a pairing link.
 - A relay sees when and from which addresses a space's devices sync, and its operator can make
   the space unavailable. Run it and its backups as infrastructure you control, or use storage of
-  your own; the storage form starts on WebDAV, and a relay always asks for its HTTPS address.
+  your own; the storage form starts on the manual sync file, and a relay always asks for its HTTPS address.
 - On Android, the sync trusts the certificate authorities the system ships (its Conscrypt
   module's since Android 14, the system image's before): one the user turned off in the system's
   settings is still trusted by the sync, and Android's blocklist of distrusted certificates is not

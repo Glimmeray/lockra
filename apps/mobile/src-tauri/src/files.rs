@@ -24,6 +24,18 @@ pub const BACKUP_MIME: &str = "application/octet-stream";
 pub const LIST_NAME: &str = "lockra-accounts.txt";
 pub const LIST_MIME: &str = "text/plain";
 
+/// The name a manual sync file is offered under, and its type.
+pub const SYNC_NAME: &str = "lockra-sync.lockrasync";
+pub const SYNC_MIME: &str = "application/octet-stream";
+
+/// What a single picked file means: the file, or nothing picked (`None`).
+pub fn picked_file(picked: Result<Option<PickedFile>, PortError>) -> Result<Option<PickedFile>, CoreError> {
+    picked.map_err(|error| {
+        tracing::warn!(%error, "the file picker did not answer");
+        CoreError::from(ErrorCode::IoFailed)
+    })
+}
+
 /// The Android plugin (`FilesPlugin.kt`).
 #[cfg(target_os = "android")]
 struct Plugin<R: Runtime>(tauri::plugin::PluginHandle<R>);

@@ -252,6 +252,8 @@ describe("labels", () => {
       devices: [device, { ...device, tag: "u" }, { ...device, tag: "v", this_device: true }],
       status: { state: "synced" as const, at_ms: 1 },
       last_sync_ms: 1,
+      last_export_ms: null,
+      last_import_ms: null,
       rolled_back: [],
       unreadable: [],
       keyring_pending: false,

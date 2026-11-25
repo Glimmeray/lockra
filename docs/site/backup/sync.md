@@ -7,20 +7,22 @@ accounts.
 <StatusTag status="available" /> Sync is available from version 0.4.0.
 
 Sync is off until you set it up, and has no account: your devices meet on a Lockra relay, in an
-S3-compatible bucket or a WebDAV folder that you choose, or, on a computer, in a folder your cloud
-drive keeps in sync, and everything they put there is encrypted before it leaves the device.
+S3-compatible bucket that you choose, in a manual sync file, or, on a computer, in a folder your
+cloud drive keeps in sync, and everything they put there is encrypted before it leaves the device.
 
 ## What you need
 
 - **S3-compatible storage**: a bucket at AWS S3, Cloudflare R2, Backblaze B2, Alibaba Cloud OSS,
   MinIO or another S3-compatible service, with an access key that may list, read, write and delete
-  in it. Or **WebDAV**: a folder at Nextcloud, Jianguoyun, a Synology NAS or another WebDAV
-  service, with a user name and password (an app password where the service offers one).
+  in it.
 - An address that starts with `https://`. Lockra refuses plain `http://`, except for an address
   on the same computer.
+- Or a **manual sync file**: the space lives in one encrypted file here, which you carry to the
+  other devices with **Export sync file** and **Import sync file** (below,
+  [Through a manual sync file](#through-a-manual-sync-file)).
 - Or, on a computer, a folder that a cloud drive's app keeps in sync, with no credentials at all
   (below, [Through a cloud drive folder](#through-a-cloud-drive-folder)).
-- Or a relay you run, with no bucket or WebDAV account (below,
+- Or a relay you run, with no bucket to prepare (below,
   [Through a Lockra relay](#through-a-lockra-relay)).
 
 ### By provider
@@ -29,8 +31,7 @@ drive keeps in sync, and everything they put there is encrypted before it leaves
 
 After the storage type, choose the provider: Lockra fills in the address and the addressing, and
 asks only for what the table lists besides the credentials. For a service that is not listed,
-choose **Other S3-compatible service** or **Other WebDAV service** and fill in every field as
-described below.
+choose **Other S3-compatible service** and fill in every field as described below.
 
 | Provider                | You enter                                            | Note                                                                                                                             |
 | ----------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,9 +42,6 @@ described below.
 | Tencent Cloud COS       | Region (`ap-guangzhou`), bucket with its APPID, key  | A bucket is named like `examplebucket-1250000000`.                                                                               |
 | Backblaze B2            | Region (`us-west-004`), bucket, application key      | The region is part of the bucket's endpoint.                                                                                     |
 | MinIO                   | Address, region, bucket, access key                  | Path-style access is on.                                                                                                         |
-| Jianguoyun              | Account, app password                                | Create the app password under Account info › Security › Third-party apps on the Jianguoyun website.                              |
-| Nextcloud               | Server, user name, app password                      | Create the app password under Settings › Security.                                                                               |
-| Synology NAS            | Server, user name, password                          | Needs the WebDAV Server package (HTTPS on port 5006 by default); start **Folder** with a shared folder, such as `home/lockra`.   |
 
 ## Choosing where to sync
 
@@ -54,20 +52,21 @@ so that your sync depends on no server you did not choose:
 
 | Where                                                                    | Who runs it           | Sees besides the encrypted files                                 | How long it stays             |
 | ------------------------------------------------------------------------ | --------------------- | ---------------------------------------------------------------- | ----------------------------- |
-| Storage of your own: a WebDAV folder, an S3 bucket, a cloud drive folder | your provider, or you | what the provider sees of any file: sizes, times, your addresses | as long as your account there |
+| Storage of your own: a manual sync file, an S3 bucket, a cloud drive folder | your provider, or you | what the provider sees of any file: sizes, times, your addresses | as long as your account there |
 | A relay you run ([Running your own relay](/backup/relay))                | you                   | nothing that anyone else sees                                    | as long as you run it         |
 
 Wherever the space is, your devices keep every account: storage that goes away stops sync, not your
-vaults. <StatusTag status="available" /> From version 0.11.1, the storage form starts on
-**WebDAV**; choosing **Lockra relay** asks for the HTTPS address of the relay you run.
+vaults. <StatusTag status="available" /> From version 0.11.1, the storage form starts on the
+**manual sync file**; choosing **Lockra relay** asks for the HTTPS address of the relay you run.
 
 ## Starting to sync
 
 1. On the first device, open **Settings › Sync** and choose **Start syncing**.
-2. Choose **S3-compatible** or **WebDAV** and fill in the storage. For S3: **Endpoint**, **Region**
-   (`auto` where the service has none), **Bucket**, **Access key ID** and **Secret access key**;
-   turn on **Path-style access** for a self-hosted service such as MinIO. **Folder (optional)** is
-   where Lockra keeps its files in the bucket or WebDAV folder (`lockra` by default).
+2. Choose **S3-compatible** or the **manual sync file** and fill in the storage. For S3:
+   **Endpoint**, **Region** (`auto` where the service has none), **Bucket**, **Access key ID** and
+   **Secret access key**; turn on **Path-style access** for a self-hosted service such as MinIO.
+   **Folder (optional)** is where Lockra keeps its files in the bucket (`lockra` by default). For
+   the manual file, choose **Choose a sync file…** and pick a new file.
 3. Check **This device's name**, enter the master password, and choose **Start syncing**.
 4. **Settings › Sync** reminds you to keep the **recovery key**: `LKS1-` and 14 groups of four
    characters. Choose **Show the recovery key…**, enter the master password, and write it down or
@@ -209,8 +208,31 @@ next, not out of what they may have read already: change the passwords of the lo
 and set up their two-step verification again, so that the old secrets stop working.
 
 A device with version 0.8.3 can already join by pasting a pairing link. Sync spaces on
-S3-compatible storage, WebDAV or a cloud drive folder do not change: their invitation carries the
+S3-compatible storage or a cloud drive folder do not change: their invitation carries the
 storage credentials, so the invitation you send still needs its code.
+
+## Through a manual sync file
+
+<StatusTag status="available" /> Available from version 0.16.4.
+
+With no server and no cloud account at all, the space can live in one file on this computer. Lockra
+writes only this device's encrypted snapshot into it; you carry the file to the other device and
+import it there, and export it again when that device has changes of its own.
+
+1. On the first device, open **Settings › Sync** and choose **Start syncing**. Under **Storage**,
+   choose **File (manual)**, then **Choose a sync file…** and pick where the file goes (or a new
+   name).
+2. Check **This device's name**, enter the master password, and choose **Start syncing**.
+3. On the other device, **Settings › Sync › Change storage settings** (or **Join an existing
+   sync**), choose **File (manual)** and the same file.
+
+To carry changes between the devices, choose **Export sync file** on one device and **Import sync
+file** on the other, and back again after the other device's changes. The file holds encrypted
+snapshots for every device that imported it; it opens nothing without a master password, and the
+recovery key stays in the vault.
+
+A manual file suits two devices used at different times. Devices never overwrite each other's
+accounts, but they only meet when you carry the file.
 
 ## Through a cloud drive folder
 
@@ -231,14 +253,10 @@ new device has pasted or scanned it, Lockra asks how that device reaches the sam
 
 - **Another computer**: choose **Cloud drive folder** and pick the same drive's folder on that
   computer.
-- **A phone**: choose **WebDAV**, enter the drive's WebDAV address and, in **Folder (optional)**,
-  the folder's path in the drive, then scan the invitation again. For example, the folder
-  `我的坚果云/Lockra` that Jianguoyun's app syncs is the WebDAV address
-  `https://dav.jianguoyun.com/dav/` with the folder `我的坚果云/Lockra`.
-
-OneDrive, iCloud Drive and Dropbox offer no official WebDAV: with them, only computers can join.
-For a phone as well, use Jianguoyun, Nextcloud or Synology, or an S3-compatible bucket or WebDAV
-instead.
+- **A phone**: a phone has no folder to pick, and no way to reach this computer's folder on its own;
+  a space that a phone should join is set up on an S3-compatible bucket or a relay instead. The
+  phone can still recover the space with its recovery key and an S3 bucket of its own, if the
+  drive's folder and the bucket hold the same objects.
 
 Reading a folder on this computer needs no network: once the drive's app puts another device's
 changes into the folder, Lockra syncs about a second later; besides, it looks at the folder every
@@ -256,7 +274,7 @@ keeps the accounts, and shows sync as off.
 <StatusTag status="available" /> Available from version 0.8.1.
 
 A relay is a server you run to keep a sync space's encrypted files, for devices that have no S3
-bucket or WebDAV account ([Running your own relay](/backup/relay)). To the devices it is one more
+bucket of their own ([Running your own relay](/backup/relay)). To the devices it is one more
 kind of storage: they write the same encrypted files there as anywhere else, and the relay can open
 none of them.
 
@@ -392,7 +410,7 @@ holds nothing of it yet, Lockra offers to move the space there (below).
 <StatusTag status="available" /> Available from version 0.16.2.
 
 When the new place holds nothing of the space yet, for example on a move from a Lockra relay to
-Jianguoyun, **Change storage settings** asks whether to move the space there. After **Move it**:
+an S3 bucket, **Change storage settings** asks whether to move the space there. After **Move it**:
 
 1. With [automatic backups](/backup/#automatic-backups) on, Lockra makes one first; if it fails,
    nothing moves.
@@ -427,7 +445,7 @@ the other devices go on. You can join again later with an invitation or the reco
   system allows. A space on a relay copies a pairing link that does not expire and needs no code:
   send it to your own devices only. On other storage, the invitation you send needs its code.
 - **Devices never overwrite each other.** Each device writes only its own file, so devices that
-  sync at the same moment keep each other's changes, on S3 and WebDAV alike.
+  sync at the same moment keep each other's changes, whatever the storage.
 - **Changes are detected.** A file that was altered, moved from another device or space, or put
   back to an older version is refused, and **Settings › Sync** names the device. Your accounts stay
   as they are.

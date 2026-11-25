@@ -23,8 +23,8 @@
 #   checked by SHA-256): filling from the menu and the shortcut, the next page's code, the policy's
 #   limits, pages that try to hijack a click, a sign-up's password, the save and update prompts,
 #   and locking with the app.
-# - `sync-it` runs the sync storage against real servers in Docker (make sync-it): the Versity S3
-#   gateway, for S3's conditional writes, and rclone's WebDAV server.
+# - `sync-it` runs the sync storage against a real server in Docker (make sync-it): the Versity S3
+#   gateway, for S3's conditional writes.
 # - `windows-check` is the template's optional early warning, enabled: the shell and the
 #   clipboard adapter carry Windows-only code.
 # - `macos-check` is the same warning for macOS: the shell's Touch ID check is macOS-only code.
@@ -464,7 +464,7 @@ jobs:
           retention-days: 7
 
   sync-it:
-    name: Sync storage (S3, WebDAV)
+    name: Sync storage (S3)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

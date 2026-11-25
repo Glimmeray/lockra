@@ -70,9 +70,12 @@ impl BrowserService {
         let chosen: Vec<Browser> = browsers.iter().filter_map(|id| Browser::from_id(id)).collect();
         let statuses = on_blocking(move || {
             let manifests = Manifests::current()?;
-            for browser in chosen { manifests.write(browser)?; }
+            for browser in chosen {
+                manifests.write(browser)?;
+            }
             Ok(manifests.statuses())
-        }).await?;
+        })
+        .await?;
         sync_extension().await;
         self.start(core.clone()).await.map_err(|_| ErrorCode::BrowserUnavailable)?;
         core.browser_set_enabled(true)?;

@@ -1,5 +1,7 @@
 //! Multi-device sync through the core: devices are cores sharing one fake storage.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use lockra_sync::{MemoryRemote, ObjectMeta, PutCondition, RemoteFuture, RemoteStore, SyncError};
 use tokio::sync::Notify;
 
@@ -25,8 +27,31 @@ fn s3(secret: &str) -> StorageConfig {
     }
 }
 
-fn webdav() -> StorageConfig {
-    StorageConfig::Webdav { url: "https://dav.example.com/dav/".into(), prefix: String::new(), username: "me".into(), password: pw(STORAGE_SECRET) }
+/// A second place, distinct from `s3()`'s bucket: the tests that used to move between
+/// transports still move between stores.
+fn second() -> StorageConfig {
+    StorageConfig::S3 {
+        endpoint: "https://s3.example.com".into(),
+        region: "us-east-1".into(),
+        bucket: "second".into(),
+        prefix: String::new(),
+        access_key_id: "AKID2".into(),
+        secret_access_key: pw(STORAGE_SECRET),
+        path_style: true,
+    }
+}
+
+/// A third place, holding nothing of any space.
+fn elsewhere() -> StorageConfig {
+    StorageConfig::S3 {
+        endpoint: "https://s3.example.com".into(),
+        region: "us-east-1".into(),
+        bucket: "empty".into(),
+        prefix: String::new(),
+        access_key_id: "AKID3".into(),
+        secret_access_key: pw(STORAGE_SECRET),
+        path_style: true,
+    }
 }
 
 fn relay() -> StorageConfig {
@@ -38,12 +63,12 @@ fn manual(storage: StorageConfig, sync_key: &str) -> JoinSource {
 }
 
 /// A device on `transport`'s storage.
-fn device(transport: &Arc<FakeTransport>) -> Harness {
+fn device<T: SyncTransport + 'static>(transport: &Arc<T>) -> Harness {
     harness_on(FakeUpdater::default(), Arc::clone(transport) as Arc<dyn SyncTransport>)
 }
 
 /// A device with an account that set up a space at `storage`; the sync key.
-async fn first_device(transport: &Arc<FakeTransport>, storage: StorageConfig) -> (Harness, String) {
+async fn first_device<T: SyncTransport + 'static>(transport: &Arc<T>, storage: StorageConfig) -> (Harness, String) {
     let h = device(transport);
     h.core.create_vault(pw(MASTER)).await.unwrap();
     h.core.add_uri(&otpauth("GitHub", "octocat", SECRET)).unwrap();
@@ -68,7 +93,7 @@ fn device_names(h: &Harness) -> Vec<(String, bool)> {
 
 #[tokio::test(start_paused = true)]
 async fn a_space_created_on_one_device_is_joined_by_a_new_one_and_both_converge() {
-    for storage in [s3(STORAGE_SECRET), webdav(), relay()] {
+    for storage in [s3(STORAGE_SECRET), second(), relay()] {
         let transport = Arc::new(FakeTransport::default());
         let (desktop, sync_key) = first_device(&transport, storage.clone()).await;
         assert!(sync_key.starts_with("LKS1-"));
@@ -150,24 +175,14 @@ async fn an_invitation_joins_an_unlocked_vault_under_its_own_master_password() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_invitation_carries_a_webdav_address_every_lockra_reads() {
-    // Lockra up to 0.16.1 put each path right after the address, so `…/dav/` became `…/dav//…`,
-    // which Jianguoyun refuses: the invitation leaves the final `/` out, the same place.
+async fn an_invitation_carries_the_storage_every_lockra_reads() {
     let transport = Arc::new(FakeTransport::default());
-    let (desktop, _) = first_device(&transport, webdav()).await;
+    let (desktop, _) = first_device(&transport, second()).await;
     let invite = desktop.core.sync_invite(Some(pw(MASTER)), None).await.unwrap();
     let handed = lockra_sync::Invite::from_text(&invite.invite).unwrap();
-    let Some(StorageConfig::Webdav { url, .. }) = handed.storage else { panic!("{:?}", handed.storage) };
-    assert_eq!(url, "https://dav.example.com/dav");
-    assert!(matches!(space(&desktop).storage, StorageView::Webdav { ref url, .. } if url == "https://dav.example.com/dav/"), "kept as typed");
-    let phone = device(&transport);
-    phone
-        .core
-        .sync_join(JoinSource::Invite { text: pw(&invite.invite), code: None, storage: None }, Some(pw(MASTER)), "Phone".into(), None, None)
-        .await
-        .unwrap();
-    settle().await;
-    assert_eq!(issuers(&phone), ["GitHub"]);
+    let Some(StorageConfig::S3 { bucket, endpoint, .. }) = handed.storage else { panic!("{:?}", handed.storage) };
+    assert_eq!((endpoint.as_str(), bucket.as_str()), ("https://s3.example.com", "second"));
+    assert!(matches!(space(&desktop).storage, StorageView::S3 { ref bucket, .. } if bucket == "second"), "kept as typed");
 }
 
 #[tokio::test(start_paused = true)]
@@ -293,7 +308,7 @@ async fn the_device_that_made_the_space_is_reminded_of_the_key_until_it_is_saved
     phone.core.sync_join(manual(s3(STORAGE_SECRET), &sync_key), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
     assert!(space(&phone).key_saved);
     // The maker can also just say it wrote the key down.
-    let (laptop, _) = first_device(&Arc::new(FakeTransport::default()), webdav()).await;
+    let (laptop, _) = first_device(&Arc::new(FakeTransport::default()), second()).await;
     assert!(!space(&laptop).key_saved);
     laptop.core.sync_key_acknowledge().unwrap();
     assert!(space(&laptop).key_saved);
@@ -322,7 +337,7 @@ async fn setting_up_and_joining_tell_every_failure_apart() {
     let StorageConfig::S3 { region, bucket, prefix, access_key_id, secret_access_key, path_style, .. } = s3(STORAGE_SECRET) else { unreachable!() };
     let plain = StorageConfig::S3 { endpoint: "http://192.168.1.2:9000".into(), region, bucket, prefix, access_key_id, secret_access_key, path_style };
     assert_eq!(code_err(join(manual(plain, &sync_key), MASTER).await), ErrorCode::SyncInsecure);
-    let no_user = StorageConfig::Webdav { url: "https://dav.example.com".into(), prefix: String::new(), username: " ".into(), password: pw(STORAGE_SECRET) };
+    let no_user = StorageConfig::relay(" ");
     assert_eq!(code_err(join(manual(no_user, &sync_key), MASTER).await), ErrorCode::SyncConfigInvalid);
     assert_eq!(
         code_err(join(JoinSource::Invite { text: pw("otpauth://totp/x?secret=GEZDGNBV"), code: None, storage: None }, MASTER).await),
@@ -768,8 +783,7 @@ async fn the_storage_is_opened_once_for_its_settings() {
     settle().await;
     assert_eq!(opened(), 2);
     // Settings that point where no space is are refused.
-    let elsewhere =
-        StorageConfig::Webdav { url: "https://dav.example.com/other/".into(), prefix: String::new(), username: "me".into(), password: pw(STORAGE_SECRET) };
+    let elsewhere = elsewhere();
     assert_eq!(code_err(desktop.core.sync_set_storage(elsewhere, Some(pw(MASTER)), None, false).await), ErrorCode::SyncSpaceNotFound);
     // Locked and unlocked again: the same settings, the same storage.
     desktop.core.lock_vault();
@@ -847,8 +861,8 @@ async fn new_storage_settings_must_hold_this_spaces_snapshots() {
     let original = transport.store(&s3(STORAGE_SECRET));
     let snapshot = original.paths().pop().unwrap();
     let relative = snapshot.strip_prefix("sync/").unwrap().to_owned();
-    // Moved to a WebDAV folder (no prefix): a damaged snapshot there is refused, the real one taken.
-    let moved = webdav();
+    // Moved to a second bucket (no prefix): a damaged snapshot there is refused, the real one taken.
+    let moved = second();
     let there = transport.store(&moved);
     let mut damaged = original.object(&snapshot).unwrap();
     let last = damaged.len() - 1;
@@ -858,22 +872,22 @@ async fn new_storage_settings_must_hold_this_spaces_snapshots() {
     there.set_object(&relative, original.object(&snapshot).unwrap());
     desktop.core.sync_set_storage(moved, Some(pw(MASTER)), None, false).await.unwrap();
     settle().await;
-    assert!(matches!(space(&desktop).storage, StorageView::Webdav { .. }));
+    assert!(matches!(space(&desktop).storage, StorageView::S3 { .. }));
     assert!(matches!(space(&desktop).status, SyncStatus::Synced { .. }));
 }
 
 #[tokio::test(start_paused = true)]
 async fn two_devices_writing_at_once_lose_nothing_on_a_storage_without_conditions() {
-    // WebDAV's way: every write goes through, whatever is there.
+    // A storage that honours no condition: every write goes through, whatever is there.
     let gate = Gate::new(false);
     let transport: Arc<dyn SyncTransport> = Arc::new(GateTransport(Arc::clone(&gate)));
     let desktop = harness_on(FakeUpdater::default(), Arc::clone(&transport));
     desktop.core.create_vault(pw(MASTER)).await.unwrap();
-    let created = desktop.core.sync_create(webdav(), pw(MASTER), "Desktop".into()).await.unwrap();
+    let created = desktop.core.sync_create(second(), pw(MASTER), "Desktop".into()).await.unwrap();
     settle().await;
     let desktop_snapshot = gate.remote.paths().pop().unwrap();
     let phone = harness_on(FakeUpdater::default(), Arc::clone(&transport));
-    phone.core.sync_join(manual(webdav(), &created.sync_key), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
+    phone.core.sync_join(manual(second(), &created.sync_key), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
     settle().await;
 
     // The desktop's run is held at its write while the phone runs from start to end: both read the
@@ -897,7 +911,7 @@ async fn two_devices_writing_at_once_lose_nothing_on_a_storage_without_condition
     // Both keyrings are there: each new master password opens the space.
     for password in ["desktop password", "phone password"] {
         let laptop = harness_on(FakeUpdater::default(), Arc::clone(&transport));
-        laptop.core.sync_join(manual(webdav(), &created.sync_key), Some(pw(password)), "Laptop".into(), None, None).await.unwrap();
+        laptop.core.sync_join(manual(second(), &created.sync_key), Some(pw(password)), "Laptop".into(), None, None).await.unwrap();
         laptop.core.sync_disable().unwrap();
     }
 }
@@ -916,7 +930,7 @@ async fn a_run_stops_before_writing_where_the_space_no_longer_is() {
     desktop.core.add_uri(&otpauth("GitHub", "octocat", SECRET)).unwrap();
     advance(SYNC_DEBOUNCE).await;
     gate.reached.notified().await;
-    desktop.core.sync_set_storage(webdav(), Some(pw(MASTER)), None, false).await.unwrap();
+    desktop.core.sync_set_storage(second(), Some(pw(MASTER)), None, false).await.unwrap();
     let calls = gate.remote.calls().len();
     gate.release();
     settle().await;
@@ -1043,13 +1057,13 @@ async fn a_folder_space_invites_with_its_key_alone_and_each_device_reaches_it_it
     assert!(handed.keys.is_some(), "the keys alone");
 
     // A phone given the invitation alone is asked how it reaches the space, before any password
-    // is checked; then it joins over the drive's WebDAV, which shows the same folder.
+    // is checked; then it joins over a storage of its own that shows the same folder.
     let phone = device(&transport);
     let invited = |storage: Option<StorageConfig>| JoinSource::Invite { text: pw(&invite.invite), code: None, storage };
     assert_eq!(code_err(phone.core.sync_join(invited(None), Some(pw("any password")), "Phone".into(), None, None).await), ErrorCode::SyncInviteNeedsStorage);
     assert_eq!(phone.core.state().phase, Phase::NoVault);
-    transport.share(&webdav(), &StorageConfig::Folder { path: folder.clone() });
-    phone.core.sync_join(invited(Some(webdav())), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
+    transport.share(&second(), &StorageConfig::Folder { path: folder.clone() });
+    phone.core.sync_join(invited(Some(second())), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
     settle().await;
     assert_eq!(issuers(&phone), ["GitHub"]);
 
@@ -1110,13 +1124,13 @@ async fn a_folder_is_looked_at_every_fifteen_seconds_in_front_and_every_minute_b
 #[tokio::test(start_paused = true)]
 async fn a_space_moves_into_the_drives_folder_that_holds_it() {
     let transport = Arc::new(FakeTransport::default());
-    let (desktop, _) = first_device(&transport, webdav()).await;
+    let (desktop, _) = first_device(&transport, second()).await;
     let folder = drive_folder(&desktop, "Nextcloud");
     // The folder holds nothing of the space yet: refused.
     desktop.core.sync_choose_folder(&folder).unwrap();
     assert_eq!(code_err(desktop.core.sync_set_storage(chosen_folder(), Some(pw(MASTER)), None, false).await), ErrorCode::SyncSpaceNotFound);
     // The drive's client brought it down: taken.
-    transport.share(&StorageConfig::Folder { path: folder.clone() }, &webdav());
+    transport.share(&StorageConfig::Folder { path: folder.clone() }, &second());
     desktop.core.sync_set_storage(chosen_folder(), Some(pw(MASTER)), None, false).await.unwrap();
     settle().await;
     assert_eq!(space(&desktop).storage, StorageView::Folder { path: folder.display().to_string() });
@@ -1171,8 +1185,8 @@ async fn the_folder_is_watched_only_while_its_space_is_open_here() {
     settle().await;
     assert_eq!(transport.watching(&folder), 1, "watched again once unlocked");
     // Moved to a storage of its own: that one tells nothing, the folder is no longer watched.
-    transport.share(&webdav(), &folder);
-    windows.core.sync_set_storage(webdav(), Some(pw(MASTER)), None, false).await.unwrap();
+    transport.share(&second(), &folder);
+    windows.core.sync_set_storage(second(), Some(pw(MASTER)), None, false).await.unwrap();
     settle().await;
     assert_eq!(transport.watching(&folder), 0);
     // Back into the folder, then sync turned off here.
@@ -1186,7 +1200,7 @@ async fn the_folder_is_watched_only_while_its_space_is_open_here() {
 
 #[tokio::test(start_paused = true)]
 async fn the_devices_list_the_version_they_write_with_and_a_small_snapshot_brings_no_warning() {
-    for storage in [relay(), webdav()] {
+    for storage in [relay(), second()] {
         let transport = Arc::new(FakeTransport::default());
         let (desktop, sync_key) = first_device(&transport, storage.clone()).await;
         let phone = device(&transport);
@@ -1333,11 +1347,11 @@ async fn a_vault_joins_from_an_invitation_by_the_biometric_check_and_seals_its_k
 #[tokio::test(start_paused = true)]
 async fn the_storage_settings_move_on_after_the_biometric_check_too() {
     let transport = Arc::new(FakeTransport::default());
-    let (desktop, _) = first_device(&transport, webdav()).await;
+    let (desktop, _) = first_device(&transport, second()).await;
     // Without a password, only the biometric check that unlocks this vault proves presence.
-    assert_eq!(code_err(desktop.core.sync_set_storage(webdav(), None, None, false).await), ErrorCode::BiometricUnavailable);
+    assert_eq!(code_err(desktop.core.sync_set_storage(second(), None, None, false).await), ErrorCode::BiometricUnavailable);
     desktop.core.enable_device_biometric(None).await.unwrap();
-    desktop.core.sync_set_storage(webdav(), None, Some("change the storage".into()), false).await.unwrap();
+    desktop.core.sync_set_storage(second(), None, Some("change the storage".into()), false).await.unwrap();
     assert_eq!(desktop.biometrics.reasons().last().map(String::as_str), Some("change the storage"));
 }
 
@@ -1386,10 +1400,9 @@ async fn a_relay_space_copies_its_pairing_link_as_it_is_and_the_clipboard_forget
 #[tokio::test(start_paused = true)]
 async fn a_space_moves_to_a_relay_that_keeps_nothing_of_it_yet() {
     let transport = Arc::new(FakeTransport::default());
-    let (desktop, sync_key) = first_device(&transport, webdav()).await;
-    // Another, empty WebDAV place is still refused: it may be a typo.
-    let elsewhere =
-        StorageConfig::Webdav { url: "https://dav.example.com/other/".into(), prefix: String::new(), username: "me".into(), password: pw(STORAGE_SECRET) };
+    let (desktop, sync_key) = first_device(&transport, second()).await;
+    // Another, empty bucket is still refused: it may be a typo.
+    let elsewhere = elsewhere();
     assert_eq!(code_err(desktop.core.sync_set_storage(elsewhere, Some(pw(MASTER)), None, false).await), ErrorCode::SyncSpaceNotFound);
     // A relay keeps the space under its own id: taken, and the next run writes the space there.
     desktop.core.sync_set_storage(relay(), Some(pw(MASTER)), None, false).await.unwrap();
@@ -1406,14 +1419,14 @@ async fn a_space_moves_to_a_relay_that_keeps_nothing_of_it_yet() {
 
 #[tokio::test(start_paused = true)]
 async fn an_invitation_to_the_space_a_device_is_in_brings_its_new_storage_settings() {
-    // The desktop moved the space from the relay to WebDAV; the phone, still syncing on the relay,
+    // The desktop moved the space from the relay to S3; the phone, still syncing on the relay,
     // scans the desktop's invitation: no turning sync off, nothing typed.
     let transport = Arc::new(FakeTransport::default());
     let (desktop, sync_key) = first_device(&transport, relay()).await;
     let phone = device(&transport);
     phone.core.sync_join(manual(relay(), &sync_key), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
     settle().await;
-    desktop.core.sync_set_storage(webdav(), Some(pw(MASTER)), None, true).await.unwrap();
+    desktop.core.sync_set_storage(second(), Some(pw(MASTER)), None, true).await.unwrap();
     settle().await;
     let invite = desktop.core.sync_invite(Some(pw(MASTER)), None).await.unwrap();
     let invited = || JoinSource::Invite { text: pw(&invite.invite), code: None, storage: None };
@@ -1421,9 +1434,9 @@ async fn an_invitation_to_the_space_a_device_is_in_brings_its_new_storage_settin
     assert!(matches!(space(&phone).storage, StorageView::Relay { .. }));
     phone.core.sync_join(invited(), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
     settle().await;
-    assert!(matches!(space(&phone).storage, StorageView::Webdav { .. }), "{:?}", space(&phone).storage);
+    assert!(matches!(space(&phone).storage, StorageView::S3 { .. }), "{:?}", space(&phone).storage);
     assert!(matches!(space(&phone).status, SyncStatus::Synced { .. }), "{:?}", space(&phone).status);
-    assert_eq!(transport.store(&webdav()).paths().len(), 2, "both devices write there now");
+    assert_eq!(transport.store(&second()).paths().len(), 2, "both devices write there now");
     assert_eq!(device_names(&phone).len(), 2);
     // An invitation to another space is still refused while this one is on.
     let other = device(&transport);
@@ -1442,13 +1455,13 @@ async fn a_space_moves_to_an_empty_place_the_user_confirms_after_the_automatic_b
     phone.core.sync_join(manual(s3(STORAGE_SECRET), &sync_key), Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
     settle().await;
     let old_place = transport.store(&s3(STORAGE_SECRET));
-    let new_place = transport.store(&webdav());
+    let new_place = transport.store(&second());
     let on_s3 = |h: &Harness| matches!(space(h).storage, StorageView::S3 { .. });
 
     // Not confirmed: refused, nothing written there.
-    assert_eq!(code_err(desktop.core.sync_set_storage(webdav(), Some(pw(MASTER)), None, false).await), ErrorCode::SyncSpaceNotFound);
+    assert_eq!(code_err(desktop.core.sync_set_storage(second(), Some(pw(MASTER)), None, false).await), ErrorCode::SyncSpaceNotFound);
     // Confirmed, presence is still proved.
-    assert_eq!(code_err(desktop.core.sync_set_storage(webdav(), Some(pw("wrong password")), None, true).await), ErrorCode::WrongPassword);
+    assert_eq!(code_err(desktop.core.sync_set_storage(second(), Some(pw("wrong password")), None, true).await), ErrorCode::WrongPassword);
     // The automatic backup comes first: a folder gone stops the move.
     let folder = desktop.dir.path().join("backups");
     std::fs::create_dir(&folder).unwrap();
@@ -1457,17 +1470,17 @@ async fn a_space_moves_to_an_empty_place_the_user_confirms_after_the_automatic_b
     settings.auto_backup.enabled = true;
     desktop.core.set_settings(settings).unwrap();
     std::fs::remove_dir(&folder).unwrap();
-    assert_eq!(code_err(desktop.core.sync_set_storage(webdav(), Some(pw(MASTER)), None, true).await), ErrorCode::BackupDirUnavailable);
+    assert_eq!(code_err(desktop.core.sync_set_storage(second(), Some(pw(MASTER)), None, true).await), ErrorCode::BackupDirUnavailable);
     settle().await;
     assert!(on_s3(&desktop));
     assert!(new_place.paths().is_empty(), "{:?}", new_place.paths());
 
     // With the folder back: backed up, moved, and this device's run writes the space there.
     std::fs::create_dir(&folder).unwrap();
-    desktop.core.sync_set_storage(webdav(), Some(pw(MASTER)), None, true).await.unwrap();
+    desktop.core.sync_set_storage(second(), Some(pw(MASTER)), None, true).await.unwrap();
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "the backup before the move");
     settle().await;
-    assert!(matches!(space(&desktop).storage, StorageView::Webdav { .. }));
+    assert!(matches!(space(&desktop).storage, StorageView::S3 { .. }));
     assert!(matches!(space(&desktop).status, SyncStatus::Synced { .. }), "{:?}", space(&desktop).status);
     assert_eq!(new_place.paths().len(), 1, "this device's snapshot: {:?}", new_place.paths());
     assert_eq!(old_place.paths().len(), 2, "the old place keeps what it had");
@@ -1475,11 +1488,313 @@ async fn a_space_moves_to_an_empty_place_the_user_confirms_after_the_automatic_b
     // The phone, still at the old place, follows with its own settings: the space is there now.
     phone.core.add_uri(&otpauth("Mail", "me", "GEZDGNBV")).unwrap();
     settle().await;
-    phone.core.sync_set_storage(webdav(), Some(pw(MASTER)), None, false).await.unwrap();
+    phone.core.sync_set_storage(second(), Some(pw(MASTER)), None, false).await.unwrap();
     settle().await;
     assert_eq!(new_place.paths().len(), 2);
     desktop.core.sync_now().unwrap();
     settle().await;
     assert_eq!(issuers(&desktop), ["GitHub", "Mail"]);
     assert_eq!(issuers(&phone), ["GitHub", "Mail"]);
+}
+
+// --- A manual sync file: the space in one `.lockrasync` file the user carries. ---
+
+/// The store a manual file gives the engine: the bundle's objects, read and written where the core
+/// put the file. Conditions are off, as a storage with one writer needs none.
+#[derive(Debug, Clone)]
+struct DiskStore {
+    path: PathBuf,
+    calls: Arc<AtomicUsize>,
+}
+
+impl DiskStore {
+    fn objects(&self) -> Result<std::collections::BTreeMap<String, Vec<u8>>, SyncError> {
+        match std::fs::read(&self.path) {
+            Ok(bytes) => lockra_sync::decode_bundle(&bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(std::collections::BTreeMap::new()),
+            Err(error) => Err(SyncError::Storage(error.to_string())),
+        }
+    }
+
+    fn write(&self, objects: &std::collections::BTreeMap<String, Vec<u8>>) -> Result<(), SyncError> {
+        if let Some(parent) = self.path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| SyncError::Storage(error.to_string()))?;
+        }
+        std::fs::write(&self.path, lockra_sync::encode_bundle(objects)?).map_err(|error| SyncError::Storage(error.to_string()))
+    }
+}
+
+impl RemoteStore for DiskStore {
+    fn conditional_puts(&self) -> bool {
+        false
+    }
+
+    fn list<'a>(&'a self, dir: &'a str) -> RemoteFuture<'a, Vec<ObjectMeta>> {
+        let store = self.clone();
+        let dir = dir.to_owned();
+        Box::pin(async move {
+            store.calls.fetch_add(1, Ordering::SeqCst);
+            let mut found = Vec::new();
+            for (path, bytes) in store.objects()? {
+                let Some(name) = path.strip_prefix(&dir) else { continue };
+                if !name.is_empty() && !name.contains('/') {
+                    found.push(ObjectMeta { name: name.to_owned(), etag: None, size: bytes.len() as u64 });
+                }
+            }
+            Ok(found)
+        })
+    }
+
+    fn get<'a>(&'a self, path: &'a str) -> RemoteFuture<'a, Option<(Vec<u8>, Option<String>)>> {
+        let store = self.clone();
+        let path = path.to_owned();
+        Box::pin(async move {
+            store.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(store.objects()?.get(&path).map(|bytes| (bytes.clone(), None)))
+        })
+    }
+
+    fn put<'a>(&'a self, path: &'a str, bytes: Vec<u8>, _condition: PutCondition) -> RemoteFuture<'a, Option<String>> {
+        let store = self.clone();
+        let path = path.to_owned();
+        Box::pin(async move {
+            store.calls.fetch_add(1, Ordering::SeqCst);
+            let mut objects = store.objects()?;
+            objects.insert(path, bytes);
+            store.write(&objects)?;
+            Ok(None)
+        })
+    }
+
+    fn delete<'a>(&'a self, path: &'a str) -> RemoteFuture<'a, ()> {
+        let store = self.clone();
+        let path = path.to_owned();
+        Box::pin(async move {
+            store.calls.fetch_add(1, Ordering::SeqCst);
+            let mut objects = store.objects()?;
+            if objects.remove(&path).is_some() {
+                store.write(&objects)?;
+            }
+            Ok(())
+        })
+    }
+}
+
+/// A transport where a manual file is a real file on this computer; every other storage stays the
+/// fake's memory.
+#[derive(Default)]
+struct FileTransport {
+    memory: FakeTransport,
+    calls: Arc<AtomicUsize>,
+}
+
+impl FileTransport {
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+impl SyncTransport for FileTransport {
+    fn open(&self, config: &StorageConfig, access: &lockra_sync::SpaceAccess) -> Result<Arc<dyn RemoteStore>, SyncError> {
+        if let StorageConfig::File { path } = config {
+            return Ok(Arc::new(DiskStore { path: path.clone(), calls: Arc::clone(&self.calls) }));
+        }
+        self.memory.open(config, access)
+    }
+
+    fn watch(
+        &self,
+        config: &StorageConfig,
+        access: &lockra_sync::SpaceAccess,
+        dir: &str,
+        changed: crate::ports::StorageChanged,
+    ) -> Option<crate::ports::StorageWatch> {
+        self.memory.watch(config, access, dir, changed)
+    }
+}
+
+/// The manual file the interface asks for: no path, which only the shell's dialog names.
+fn chosen_file() -> StorageConfig {
+    StorageConfig::File { path: PathBuf::new() }
+}
+
+/// Where the core keeps this space's manual file.
+fn sync_file(h: &Harness, sync_key: &str) -> PathBuf {
+    let space_id = lockra_sync::SyncKey::from_text(sync_key).unwrap().space_id();
+    h.data_dir().join("sync").join(format!("{space_id}.lockrasync"))
+}
+
+/// The objects in this space's manual file.
+fn bundle(h: &Harness, sync_key: &str) -> std::collections::BTreeMap<String, Vec<u8>> {
+    lockra_sync::decode_bundle(&std::fs::read(sync_file(h, sync_key)).unwrap()).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_manual_file_carries_the_space_between_two_computers() {
+    let transport = Arc::new(FileTransport::default());
+    let (desktop, sync_key) = first_device(&transport, chosen_file()).await;
+    settle().await;
+    assert_eq!(space(&desktop).storage, StorageView::File);
+    assert!(space(&desktop).last_sync_ms.is_some(), "the first snapshot was written");
+    let on_disk = std::fs::read(sync_file(&desktop, &sync_key)).unwrap();
+    assert!(on_disk.starts_with(b"LKSSYNC1"), "the file is the bundle the core exports");
+    assert_eq!(bundle(&desktop, &sync_key).len(), 1, "this device's snapshot alone");
+
+    // The export hands the file over as bytes (the path stays in the shell).
+    let exported = desktop.core.sync_export_bytes().await.unwrap();
+    assert!(space(&desktop).last_export_ms.is_some(), "the interface shows when it was exported");
+
+    // The phone is handed the file, then joins from the invitation with it.
+    let phone = device(&transport);
+    phone.core.sync_choose_file_bytes("desktop.lockrasync".into(), exported).unwrap();
+    let invite = desktop.core.sync_invite(Some(pw(MASTER)), None).await.unwrap();
+    let joining = JoinSource::Invite { text: pw(&invite.invite), code: None, storage: Some(chosen_file()) };
+    phone.core.sync_join(joining, Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
+    settle().await;
+    assert_eq!(space(&phone).storage, StorageView::File);
+    assert_eq!(issuers(&phone), ["GitHub"], "the file carried the space");
+    assert_eq!(bundle(&phone, &sync_key).len(), 2, "and the phone's snapshot joined it");
+
+    // A change on the phone goes back through a file the desktop imports.
+    phone.core.add_uri(&otpauth("Mail", "me", "GEZDGNBV")).unwrap();
+    let back = phone.core.sync_export_bytes().await.unwrap();
+    assert!(space(&phone).last_export_ms.is_some());
+    desktop.core.sync_import_bytes("phone.lockrasync".into(), back).await.unwrap();
+    settle().await;
+    assert_eq!(issuers(&desktop), ["GitHub", "Mail"], "the import brought the change");
+    assert!(space(&desktop).last_import_ms.is_some());
+
+    // And the other way round: the file is the only thing that travels.
+    desktop.core.add_uri(&otpauth("Bank", "me", "MFRGGZDF")).unwrap();
+    let there = desktop.core.sync_export_bytes().await.unwrap();
+    phone.core.sync_import_bytes("desktop.lockrasync".into(), there).await.unwrap();
+    settle().await;
+    assert_eq!(issuers(&phone), ["Bank", "GitHub", "Mail"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_manual_file_that_is_damaged_foreign_or_too_large_changes_nothing() {
+    let transport = Arc::new(FileTransport::default());
+    let (desktop, sync_key) = first_device(&transport, chosen_file()).await;
+    settle().await;
+    let good = desktop.core.sync_export_bytes().await.unwrap();
+    let before = bundle(&desktop, &sync_key);
+
+    // A byte changed, a file cut short, an empty one: the digest refuses each before a snapshot
+    // opens.
+    let mut altered = good.to_vec();
+    let last = altered.len() - 1;
+    altered[last] ^= 1;
+    assert_eq!(code_err(desktop.core.sync_import_bytes("altered".into(), Zeroizing::new(altered)).await), ErrorCode::SyncFileInvalid);
+    assert_eq!(code_err(desktop.core.sync_import_bytes("cut".into(), Zeroizing::new(good[..10].to_vec())).await), ErrorCode::SyncFileInvalid);
+    assert_eq!(code_err(desktop.core.sync_import_bytes("empty".into(), Zeroizing::new(Vec::new())).await), ErrorCode::SyncFileInvalid);
+    assert_eq!(bundle(&desktop, &sync_key), before, "nothing of the space changed");
+
+    // Another space's file: its snapshots are under another id.
+    let other = device(&transport);
+    other.core.create_vault(pw(MASTER)).await.unwrap();
+    other.core.add_uri(&otpauth("Other", "me", SECRET)).unwrap();
+    other.core.sync_create(chosen_file(), pw(MASTER), "Other".into()).await.unwrap();
+    settle().await;
+    let foreign = other.core.sync_export_bytes().await.unwrap();
+    assert_eq!(code_err(desktop.core.sync_import_bytes("other.lockrasync".into(), foreign).await), ErrorCode::SyncFileWrongSpace);
+    assert_eq!(bundle(&desktop, &sync_key), before, "nor did that");
+
+    // Larger than a manual file may be: refused before it is read.
+    let huge = || Zeroizing::new(vec![0u8; lockra_sync::MAX_BUNDLE_BYTES as usize + 1]);
+    assert_eq!(code_err(desktop.core.sync_import_bytes("huge".into(), huge()).await), ErrorCode::SyncFileTooLarge);
+    assert_eq!(code_err(desktop.core.sync_choose_file_bytes("huge".into(), huge())), ErrorCode::SyncFileTooLarge);
+    assert_eq!(code_err(desktop.core.sync_choose_file_bytes("none".into(), Zeroizing::new(Vec::new()))), ErrorCode::SyncFileNotChosen);
+
+    // A file space cannot be joined from a file the dialog never handed over.
+    let phone = device(&transport);
+    let invite = desktop.core.sync_invite(Some(pw(MASTER)), None).await.unwrap();
+    let joining = JoinSource::Invite { text: pw(&invite.invite), code: None, storage: Some(chosen_file()) };
+    assert_eq!(code_err(phone.core.sync_join(joining, Some(pw(MASTER)), "Phone".into(), None, None).await), ErrorCode::SyncFileNotChosen);
+    assert!(phone.core.state().sync.space.is_none(), "no space was taken");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_older_snapshot_in_a_manual_file_never_replaces_a_newer_one() {
+    let transport = Arc::new(FileTransport::default());
+    let (desktop, sync_key) = first_device(&transport, chosen_file()).await;
+    settle().await;
+    let exported = desktop.core.sync_export_bytes().await.unwrap();
+    let phone = device(&transport);
+    phone.core.sync_choose_file_bytes("desktop.lockrasync".into(), exported).unwrap();
+    let invite = desktop.core.sync_invite(Some(pw(MASTER)), None).await.unwrap();
+    let joining = JoinSource::Invite { text: pw(&invite.invite), code: None, storage: Some(chosen_file()) };
+    phone.core.sync_join(joining, Some(pw(MASTER)), "Phone".into(), None, None).await.unwrap();
+    settle().await;
+    let old = phone.core.sync_export_bytes().await.unwrap();
+
+    phone.core.add_uri(&otpauth("Mail", "me", "GEZDGNBV")).unwrap();
+    let new = phone.core.sync_export_bytes().await.unwrap();
+
+    // The phone's own snapshot: the object of the new file the desktop does not hold yet.
+    let here: std::collections::BTreeSet<String> = bundle(&desktop, &sync_key).into_keys().collect();
+    let theirs = lockra_sync::decode_bundle(&new).unwrap();
+    let phone_path = theirs.keys().find(|path| path.ends_with(".lks") && !here.contains(*path)).cloned().expect("the phone's snapshot");
+    desktop.core.sync_import_bytes("phone.lockrasync".into(), new).await.unwrap();
+    settle().await;
+    let newer = bundle(&desktop, &sync_key).get(&phone_path).cloned().expect("the phone's snapshot landed");
+    assert_eq!(newer, theirs[&phone_path]);
+
+    // The file exported before the change is older: it never replaces what is here.
+    desktop.core.sync_import_bytes("phone.lockrasync".into(), old).await.unwrap();
+    settle().await;
+    assert_eq!(bundle(&desktop, &sync_key).get(&phone_path), Some(&newer), "an older snapshot never replaces a newer one");
+    assert_eq!(issuers(&desktop), ["GitHub", "Mail"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_manual_file_runs_no_sync_of_its_own() {
+    let transport = Arc::new(FileTransport::default());
+    let (desktop, _) = first_device(&transport, chosen_file()).await;
+    settle().await;
+    let calls = transport.calls();
+    assert!(calls > 0, "setting up wrote the first snapshot");
+
+    advance(SYNC_INTERVAL * 3).await;
+    assert_eq!(transport.calls(), calls, "a manual file is never synced on a timer");
+    desktop.core.set_foreground(true);
+    advance(SYNC_FOCUS_MIN).await;
+    assert_eq!(transport.calls(), calls, "nor when the window comes to the front");
+    desktop.core.lock_vault();
+    desktop.core.unlock(pw(MASTER)).await.unwrap();
+    settle().await;
+    assert_eq!(transport.calls(), calls, "nor when the vault is unlocked");
+
+    // What the user asks for does run: the export writes this device's snapshot.
+    desktop.core.sync_export_bytes().await.unwrap();
+    assert!(transport.calls() > calls, "the export reads and writes the file");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_space_retired_from_webdav_fails_with_its_code_and_stays_readable() {
+    // A vault an older Lockra set up on WebDAV opens whole (entry.rs opens the file it saved);
+    // here the space's place is retired, and nothing is synced or carried from it.
+    let transport = Arc::new(FakeTransport::default());
+    let (desktop, _) = first_device(&transport, s3(STORAGE_SECRET)).await;
+    settle().await;
+    desktop.core.edit_data(|data| {
+        let sync = data.sync_mut().expect("the space");
+        sync.storage = StorageConfig::Retired { was: "webdav".into() };
+    });
+    assert_eq!(space(&desktop).storage, StorageView::Retired { was: "webdav".into() });
+    assert_eq!(issuers(&desktop), ["GitHub"], "the vault stays whole");
+
+    // It survives the vault's own file: a retired place is written, and read back as one.
+    desktop.core.lock_vault();
+    desktop.core.unlock(pw(MASTER)).await.unwrap();
+    assert_eq!(space(&desktop).storage, StorageView::Retired { was: "webdav".into() });
+
+    // Sync cannot run there: its code is the retired place's, not a network failure's.
+    desktop.core.sync_now().unwrap();
+    settle().await;
+    assert!(matches!(space(&desktop).status, SyncStatus::Failed { code: ErrorCode::SyncStorageRetired, .. }), "{:?}", space(&desktop).status);
+
+    // Nor is a retired place a manual file: exporting or importing it is no sync at all.
+    assert_eq!(code_err(desktop.core.sync_export_bytes().await), ErrorCode::SyncOff);
+    assert_eq!(code_err(desktop.core.sync_import_bytes("x".into(), Zeroizing::new(vec![1, 2, 3])).await), ErrorCode::SyncOff);
 }

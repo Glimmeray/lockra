@@ -249,11 +249,7 @@
       "source": {
         "code": "7K2QM-XW4FD",
         "storage": {
-          "kind": "webdav",
-          "password": "app password",
-          "prefix": "lockra",
-          "url": "https://dav.jianguoyun.com/dav/",
-          "username": "me@example.com"
+          "kind": "file"
         },
         "text": "lockra-invite:2:TEtTSU5WVDI",
         "type": "invite"
@@ -505,6 +501,9 @@
     "export_items_file",
     "sync_scan_join",
     "sync_key_save",
+    "sync_pick_file",
+    "sync_export_file",
+    "sync_import_file",
     "update_open_release"
   ],
   "shell_commands": [
@@ -521,6 +520,9 @@
     "export_items_file",
     "sync_key_save",
     "sync_pick_folder",
+    "sync_pick_file",
+    "sync_export_file",
+    "sync_import_file",
     "browser_enable",
     "browser_disable",
     "browser_status",

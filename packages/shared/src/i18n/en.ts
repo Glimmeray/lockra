@@ -229,7 +229,7 @@ export const en: Messages = {
     },
     sync: {
       rowOff: "Set up sync",
-      settingsHint: "Sync with your other devices through WebDAV",
+      settingsHint: "Sync with your other devices through a sync space",
       fromScan: "Scan",
       scan: "Scan to join",
       scanPrompt: "Point the camera at the invitation on the other device",
@@ -239,11 +239,11 @@ export const en: Messages = {
       scanHint:
         "Show the QR code on the other device (Settings › Sync › Invite another device), enter this phone's master password, then scan it.",
       needsStorage:
-        "This invitation has no storage settings. Enter the WebDAV settings for the same sync space and try again.",
+        "This invitation has no storage settings. Choose the sync file and try again.",
       newVault:
         "There is no vault on this phone yet: joining creates one under this master password.",
       welcomeBody:
-        "Already syncing on another device? Paste an invitation, or recover your passwords with the WebDAV settings and recovery key.",
+        "Already syncing on another device? Paste an invitation, or recover your passwords with the sync file and recovery key.",
       renameTitle: "Rename this device",
     },
   },
@@ -569,7 +569,7 @@ export const en: Messages = {
   welcome: {
     title: "Welcome to Lockra",
     subtitle:
-      "A locally encrypted personal password book. Unlock with your master password; optionally sync through WebDAV with end-to-end encryption.",
+      "A locally encrypted personal password book. Unlock with your master password; optionally sync through an end-to-end encrypted space or a manual file.",
     create: {
       title: "Create a vault",
       body: "Choose a master password. It cannot be recovered, so make sure you remember it.",
@@ -1258,15 +1258,15 @@ export const en: Messages = {
     },
   },
   sync: {
-    lede: "End-to-end encrypted sync between your devices through WebDAV. The server holds ciphertext only.",
+    lede: "Manual sync: export one encrypted file and import it on another device; storage sees ciphertext only.",
     off: {
       createTitle: "Start syncing from this device",
       createBody:
-        "Create a sync space in your WebDAV folder. Save its recovery key: if every device is lost, it recovers the space.",
+        "The sync space lives in one encrypted file on this device. Save its recovery key: if every device is lost, it recovers the space.",
       createSubmit: "Start syncing",
       joinTitle: "Join an existing sync",
       joinBody:
-        "Paste another device's pairing link or invitation; with no other device, recover with the WebDAV settings and recovery key.",
+        "Choose the sync file another device exported, then paste its pairing link or invitation; or type the recovery key and any device's master password.",
     },
     storage: {
       kind: "Storage",
@@ -1280,16 +1280,24 @@ export const en: Messages = {
       registrationCodeHint:
         "From the relay's administrator, when the relay serves registered sync spaces only. Needed only to set up a sync space on this relay or move one to it; joining an existing sync space needs none.",
       s3: "S3-compatible",
-      webdav: "WebDAV",
+      file: "File (manual)",
       folder: "Cloud drive folder",
+      retired: "Retired (was WebDAV)",
       s3Hint: "AWS S3, Cloudflare R2, Backblaze B2, Alibaba OSS, MinIO and others.",
-      webdavHint: "Nextcloud, Jianguoyun, Synology NAS and other WebDAV services.",
+      fileHint:
+        "The sync space lives in one encrypted file here; use Export sync file and Import sync file to carry it between devices.",
+      fileBody:
+        "The file holds encrypted snapshots only. Export it, carry it over a way you trust, and import it on the other device.",
       folderHint:
         "A folder your cloud drive's app keeps in sync on this computer; no credentials needed.",
       folderLabel: "Folder",
       folderChoose: "Choose folder…",
       folderChange: "Choose another folder…",
       folderNone: "No folder chosen yet",
+      fileLabel: "Sync file",
+      fileChoose: "Choose a sync file…",
+      fileChange: "Choose another sync file…",
+      fileNone: "No sync file chosen yet",
       endpoint: "Endpoint",
       endpointHint: "Starts with https:// — s3.eu-central-1.amazonaws.com for AWS S3, for example.",
       region: "Region",
@@ -1301,12 +1309,6 @@ export const en: Messages = {
       secretAccessKey: "Secret access key",
       pathStyle: "Path-style access",
       pathStyleHint: "Usually needed for self-hosted services such as MinIO.",
-      url: "WebDAV address",
-      urlHint:
-        "Starts with https:// — …/remote.php/dav/files/your-name/ for Nextcloud, for example.",
-      username: "User name",
-      password: "Password",
-      passwordHint: "Use an app password where the service offers one.",
       httpsOnly:
         "HTTPS addresses only (plain HTTP only to this computer). The credentials are kept in the encrypted vault and never shown again.",
       provider: "Provider",
@@ -1320,10 +1322,7 @@ export const en: Messages = {
         b2: "Backblaze B2",
         minio: "MinIO",
         "s3-custom": "Other S3-compatible service",
-        jianguoyun: "Jianguoyun",
-        nextcloud: "Nextcloud",
-        synology: "Synology NAS",
-        "webdav-custom": "Other WebDAV service",
+        file: "Manual sync file",
         folder: "A folder your cloud drive's app syncs",
       },
       presetHints: {
@@ -1337,17 +1336,11 @@ export const en: Messages = {
         cos: "The bucket name includes the APPID, for example examplebucket-1250000000.",
         b2: "The region is part of the bucket's endpoint: us-west-004 in s3.us-west-004.backblazeb2.com.",
         minio: "Enter your MinIO address; path-style access is on.",
-        jianguoyun:
-          "The user name is your Jianguoyun account. Use an app password: add an app under Account info › Security › Third-party apps on the Jianguoyun website.",
-        nextcloud: "Use an app password: create one under Settings › Security in Nextcloud.",
-        synology:
-          "Install and enable WebDAV Server on the NAS; HTTPS uses port 5006 by default. Start the folder with a shared folder, for example home/lockra.",
+        file: "The space stays on this device; carry it with Export sync file and Import sync file.",
         folder:
-          "Choose a folder that OneDrive, iCloud Drive, Dropbox, Jianguoyun, Nextcloud, Synology Drive or Syncthing keeps in sync. Lockra only writes encrypted files into it, and the drive carries them to your other devices; on a phone, reach the same folder over that drive's WebDAV.",
+          "Choose a folder that OneDrive, iCloud Drive, Dropbox, Jianguoyun, Nextcloud, Synology Drive or Syncthing keeps in sync. Lockra only writes encrypted files into it, and the drive carries them to your other devices.",
       },
       account: "Account ID",
-      host: "Server",
-      hostHint: "For example cloud.example.com, with the port when it is not the usual one.",
       address: "Address",
       regionChoices: "Regions",
       problems: {
@@ -1359,7 +1352,6 @@ export const en: Messages = {
       failures: {
         awsPartition:
           "Check that the partition matches the keys: China and global accounts and keys are separate.",
-        appPassword: "Use an app password, not the sign-in password.",
         ossDomain:
           "Accounts opened after 20 March 2025 cannot reach buckets in mainland China regions through the default address.",
         cosBucket:
@@ -1377,9 +1369,9 @@ export const en: Messages = {
       fromKey: "Recovery key",
       invite: "Pairing link or invitation",
       inviteHint:
-        "Paste an existing invitation, or join with the WebDAV settings and recovery key.",
+        "Paste an existing invitation, or recover with a device's master password and the recovery key.",
       needsStorage:
-        "This invitation has no storage settings. Enter the WebDAV settings for the same sync space.",
+        "This invitation has no storage settings. Choose the sync file the other device exported.",
       syncKey: "Recovery key",
       submit: "Join",
       newVault:
@@ -1441,6 +1433,24 @@ export const en: Messages = {
         "This device's new master password reaches the sync space on the next sync; until then, recovering with the recovery key takes the old one or another device's.",
     },
     storageRow: "Storage",
+    manual: {
+      title: "Manual sync",
+      body: "The space stays on this device. Export an encrypted file to the other device and import it there; after each side has imported the other's file, both changes are merged.",
+      export: "Export sync file…",
+      import: "Import sync file…",
+      exported: "Exported {file}",
+      imported: "Sync file imported",
+      lastExport: "Last exported: {when}",
+      lastImport: "Last imported: {when}",
+      never: "Not exported or imported yet",
+      pick: "Choose sync file…",
+      picked: "Chose “{file}”",
+      notPicked: "Choose the sync file another device exported first",
+    },
+    retired: {
+      title: "This space used WebDAV, which this version no longer has",
+      body: "Turn sync off and set up a manual file, or move the space to S3-compatible storage or a relay. The old WebDAV address and password are no longer kept.",
+    },
     storageEdit: "Change storage settings",
     storageReason: "change the sync storage settings",
     storageEditBody:
@@ -1499,7 +1509,7 @@ export const en: Messages = {
       warning:
         "A device with the invitation joins the sync space and reads your accounts without any other password: use it on your own devices only. If it got out, a new sync space only stops what comes next: change the passwords of the accounts already read and set up their two-step verification again.",
       keyOnly:
-        "This space is in a cloud drive folder on this computer, so the invitation carries no storage settings. The other device chooses how it reaches the same folder: a computer, the same drive's folder; a phone, that drive's WebDAV.",
+        "This space is in a manual sync file on this computer, so the invitation carries no storage settings. The other device chooses the sync file it imports.",
       cantScan: "Can't scan?",
       cantScanBody:
         "Copy the invitation, send it to the other device by chat or mail, paste it there, and enter the code below.",
@@ -1610,6 +1620,13 @@ export const en: Messages = {
     sync_folder_not_chosen: "Choose the folder first",
     sync_folder_missing:
       "The sync folder is missing: the cloud drive's app may not be running, or the folder was moved or deleted",
+    sync_file_not_chosen: "Choose the sync file another device exported first",
+    sync_file_missing: "This device's sync file is missing; import another device's file again",
+    sync_file_invalid: "This is not a valid sync file, or it was damaged or altered",
+    sync_file_wrong_space: "This sync file belongs to another sync space",
+    sync_file_too_large: "The sync file is larger than a sync file can be",
+    sync_storage_retired: "This space used WebDAV, which this version no longer supports",
+    sync_busy: "A sync is already running; try again in a moment",
     sync_data_corrupted: "The sync data on the storage is damaged or was altered",
     sync_unsupported: "The sync data comes from a newer Lockra; update Lockra first",
     item_not_found: "This login is not there",

@@ -106,7 +106,7 @@ describe("IPC fixtures", () => {
       new Set(["idle", "syncing", "synced", "failed"]),
     );
     expect(new Set(spaces.map((s) => s.storage.kind))).toEqual(
-      new Set(["s3", "webdav", "folder", "relay"]),
+      new Set(["s3", "file", "retired", "folder", "relay"]),
     );
     expect(views.some((v) => v.space === null)).toBe(true);
     const unlocked = uiStateSchema.parse(ipcFixtures.state.unlocked).sync.space;

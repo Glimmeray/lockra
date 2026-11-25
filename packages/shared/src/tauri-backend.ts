@@ -214,6 +214,18 @@ export class TauriBackend implements Backend {
     return fileNameSchema.parse(await this.call("sync_pick_folder"));
   }
 
+  async pickSyncFile(): Promise<string | null> {
+    return fileNameSchema.parse(await this.call("sync_pick_file"));
+  }
+
+  async exportSyncFile(): Promise<string | null> {
+    return fileNameSchema.parse(await this.call("sync_export_file"));
+  }
+
+  async importSyncFile(): Promise<boolean> {
+    return z.boolean().parse(await this.call("sync_import_file"));
+  }
+
   async browserEnable(browsers: readonly BrowserId[]): Promise<BrowserStatus[]> {
     return z.array(browserStatusSchema).parse(await this.call("browser_enable", { browsers }));
   }
