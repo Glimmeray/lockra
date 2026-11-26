@@ -242,6 +242,7 @@ fn replace(dir: &Dir, name: &str, bytes: &[u8]) -> io::Result<()> {
     // through the directory opened for reading: the handle the walk holds may not be flushed.
     #[cfg(unix)]
     {
+        use cap_fs_ext::OpenOptionsMaybeDirExt as _;
         let mut readable = OpenOptions::new();
         readable.read(true).maybe_dir(true).follow(FollowSymlinks::No);
         dir.open_with(".", &readable)?.sync_all()?;
