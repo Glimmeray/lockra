@@ -45,6 +45,7 @@ export function StorageFields({
   pickFolder,
   pickFile,
   manualOnly = false,
+  fileOnly = false,
 }: {
   form: StorageForm;
   onChange: (patch: Partial<StorageForm>) => void;
@@ -55,21 +56,23 @@ export function StorageFields({
   pickFile?: () => Promise<string | null>;
   /** The personal build: the manual sync file, or a relay of one's own; no cloud account. */
   manualOnly?: boolean;
+  /** Importing a sync file: the manual sync file is the only kind, so the switch is left out. */
+  fileOnly?: boolean;
 }) {
   const t = useT();
   const regionsId = useId();
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<ErrorCode | undefined>(undefined);
   const preset = PRESETS[form.preset].kind === form.kind ? PRESETS[form.preset] : null;
-  const fields =
-    preset?.fields ?? (form.kind === "s3" ? ["endpoint", "region", "pathStyle"] : []);
+  const fields = preset?.fields ?? (form.kind === "s3" ? ["endpoint", "region", "pathStyle"] : []);
   const has = (field: (typeof fields)[number]) => fields.includes(field);
   // Every change goes through the preset, which fills in what it decides.
   const change = (patch: Partial<StorageForm>) => onChange(withPreset(form, patch));
   const problem = presetProblem(form);
   // The custom presets ask for every field and have nothing to add.
   const hinted = preset?.id;
-  const hint = hinted === undefined || hinted === "s3-custom" ? "" : t(`sync.storage.presetHints.${hinted}`);
+  const hint =
+    hinted === undefined || hinted === "s3-custom" ? "" : t(`sync.storage.presetHints.${hinted}`);
   const failed = failureHint(form.preset, failure);
   // A failure of the storage itself shows here, with the fields that have to change: beside the
   // master password it would read as that password's fault.
@@ -83,7 +86,10 @@ export function StorageFields({
     problem === "awsChinaRegion" || problem === "awsGlobalRegion" || problem === "regionFormat"
       ? t(`sync.storage.problems.${problem}`)
       : undefined;
-  const pick = async (picker: (() => Promise<string | null>) | undefined, field: "folder" | "file") => {
+  const pick = async (
+    picker: (() => Promise<string | null>) | undefined,
+    field: "folder" | "file",
+  ) => {
     if (!picker) return;
     setPicking(true);
     setPickError(undefined);
@@ -192,7 +198,7 @@ export function StorageFields({
   if (form.kind === "file") {
     return (
       <div className="flex flex-col gap-3" data-testid="storage-fields">
-        {kindSwitch}
+        {!fileOnly && kindSwitch}
         <p className="text-[12px] text-fg-subtle">{t("sync.storage.fileBody")}</p>
         {pickFile && (
           <div className="flex min-w-0 flex-col gap-1" data-testid="storage-file">
@@ -272,92 +278,92 @@ export function StorageFields({
       {kindSwitch}
       {providers}
       <div className="grid gap-3 sm:grid-cols-2">
-          {has("endpoint") && (
-            <Input
+        {has("endpoint") && (
+          <Input
+            size={size}
+            label={t("sync.storage.endpoint")}
+            value={form.endpoint}
+            onChange={(e) => change({ endpoint: e.target.value })}
+            placeholder="https://…"
+            help={t("sync.storage.endpointHint")}
+            mono
+            spellCheck={false}
+            className="sm:col-span-2"
+          />
+        )}
+        {has("account") && (
+          <Input
+            size={size}
+            label={t("sync.storage.account")}
+            value={form.account}
+            onChange={(e) => change({ account: e.target.value })}
+            error={problem === "r2Account" ? t("sync.storage.problems.r2Account") : undefined}
+            mono
+            spellCheck={false}
+            autoComplete="off"
+            className="sm:col-span-2"
+          />
+        )}
+        {has("region") &&
+          (preset?.regionsOnly && preset.regions ? (
+            <Select
               size={size}
-              label={t("sync.storage.endpoint")}
-              value={form.endpoint}
-              onChange={(e) => change({ endpoint: e.target.value })}
-              placeholder="https://…"
-              help={t("sync.storage.endpointHint")}
+              label={t("sync.storage.region")}
+              value={form.region}
+              onChange={(region) => change({ region })}
+              options={preset.regions.map((region) => ({ value: region, label: region }))}
               mono
-              spellCheck={false}
-              className="sm:col-span-2"
+              data-testid="storage-region"
             />
-          )}
-          {has("account") && (
-            <Input
-              size={size}
-              label={t("sync.storage.account")}
-              value={form.account}
-              onChange={(e) => change({ account: e.target.value })}
-              error={problem === "r2Account" ? t("sync.storage.problems.r2Account") : undefined}
-              mono
-              spellCheck={false}
-              autoComplete="off"
-              className="sm:col-span-2"
-            />
-          )}
-          {has("region") &&
-            (preset?.regionsOnly && preset.regions ? (
-              <Select
+          ) : (
+            <>
+              <Input
                 size={size}
                 label={t("sync.storage.region")}
                 value={form.region}
-                onChange={(region) => change({ region })}
-                options={preset.regions.map((region) => ({ value: region, label: region }))}
+                onChange={(e) => change({ region: e.target.value })}
+                placeholder={preset?.regions?.[0] ?? "eu-central-1"}
+                help={preset?.regions ? undefined : t("sync.storage.regionHint")}
+                error={regionError}
+                list={preset?.regions ? regionsId : undefined}
                 mono
+                spellCheck={false}
                 data-testid="storage-region"
               />
-            ) : (
-              <>
-                <Input
-                  size={size}
-                  label={t("sync.storage.region")}
-                  value={form.region}
-                  onChange={(e) => change({ region: e.target.value })}
-                  placeholder={preset?.regions?.[0] ?? "eu-central-1"}
-                  help={preset?.regions ? undefined : t("sync.storage.regionHint")}
-                  error={regionError}
-                  list={preset?.regions ? regionsId : undefined}
-                  mono
-                  spellCheck={false}
-                  data-testid="storage-region"
-                />
-                {preset?.regions && (
-                  <datalist id={regionsId} aria-label={t("sync.storage.regionChoices")}>
-                    {preset.regions.map((region) => (
-                      <option key={region} value={region} />
-                    ))}
-                  </datalist>
-                )}
-              </>
-            ))}
-          <Input
-            size={size}
-            label={t("sync.storage.bucket")}
-            value={form.bucket}
-            onChange={(e) => change({ bucket: e.target.value })}
-            mono
-            spellCheck={false}
-          />
-          <Input
-            size={size}
-            label={t("sync.storage.accessKeyId")}
-            value={form.accessKeyId}
-            onChange={(e) => change({ accessKeyId: e.target.value })}
-            mono
-            spellCheck={false}
-            autoComplete="off"
-          />
-          <PasswordField
-            size={size}
-            label={t("sync.storage.secretAccessKey")}
-            value={form.secretAccessKey}
-            onChange={(secretAccessKey) => change({ secretAccessKey })}
-            autoComplete="off"
-          />
-        </div>
+              {preset?.regions && (
+                <datalist id={regionsId} aria-label={t("sync.storage.regionChoices")}>
+                  {preset.regions.map((region) => (
+                    <option key={region} value={region} />
+                  ))}
+                </datalist>
+              )}
+            </>
+          ))}
+        <Input
+          size={size}
+          label={t("sync.storage.bucket")}
+          value={form.bucket}
+          onChange={(e) => change({ bucket: e.target.value })}
+          mono
+          spellCheck={false}
+        />
+        <Input
+          size={size}
+          label={t("sync.storage.accessKeyId")}
+          value={form.accessKeyId}
+          onChange={(e) => change({ accessKeyId: e.target.value })}
+          mono
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <PasswordField
+          size={size}
+          label={t("sync.storage.secretAccessKey")}
+          value={form.secretAccessKey}
+          onChange={(secretAccessKey) => change({ secretAccessKey })}
+          autoComplete="off"
+        />
+      </div>
       {address !== "" && (
         <p className="min-w-0 break-all text-[12px] text-fg-subtle" data-testid="storage-address">
           {t("sync.storage.address")}: <span className="font-mono text-fg-muted">{address}</span>

@@ -29,7 +29,7 @@ Unlock with the master password. Existing records that require extra verificatio
 
 ## Sync
 
-Create a sync space in **Settings › Sync**, choose **File (manual)** and a sync file, and save the recovery key. Another device can join by pasting an invitation, or with the same file and the recovery key. The existing end-to-end encrypted protocol keeps ciphertext on the storage.
+Create a sync space in **Settings › Sync › Advanced** with **File (manual)**, and save the recovery key. Another device can join by pasting an invitation, or with **Import sync file…** and the recovery key. The existing end-to-end encrypted protocol keeps ciphertext on the storage.
 
 ## Personal-edition scope
 

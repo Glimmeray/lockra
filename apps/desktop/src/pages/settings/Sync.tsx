@@ -54,41 +54,81 @@ export function Sync() {
 function SyncOff() {
   const t = useT();
   const [open, setOpen] = useState<"create" | "join" | null>(null);
+  const [importing, setImporting] = useState(false);
   return (
     <>
       <SettingsSection
-        title={t("sync.off.createTitle")}
-        description={t("sync.off.createBody")}
-        data-testid="sync-create-section">
-        {open === "create" ? (
-          <CreateForm onCancel={() => setOpen(null)} />
-        ) : (
+        title={t("sync.manual.title")}
+        description={t("sync.off.fileBody")}
+        data-testid="sync-file-section">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
-            icon="cloud"
-            className="self-start"
-            onClick={() => setOpen("create")}
-            data-testid="sync-create-open">
-            {t("sync.off.createSubmit")}
+            size="lg"
+            icon="fileText"
+            onClick={() => setImporting(true)}
+            data-testid="sync-import-file">
+            {t("sync.manual.import")}
           </Button>
-        )}
-      </SettingsSection>
-      <SettingsSection
-        title={t("sync.off.joinTitle")}
-        description={t("sync.off.joinBody")}
-        data-testid="sync-join-section">
-        {open === "join" ? (
-          <JoinForm onCancel={() => setOpen(null)} />
-        ) : (
           <Button
-            icon="link"
-            className="self-start"
-            onClick={() => setOpen("join")}
-            data-testid="sync-join-open">
-            {t("sync.join.submit")}
+            variant="outline"
+            size="lg"
+            icon="archive"
+            disabled
+            data-testid="sync-export-file">
+            {t("sync.manual.export")}
           </Button>
-        )}
+        </div>
+        <p className="text-[12px] text-fg-subtle">{t("sync.off.exportFirst")}</p>
       </SettingsSection>
+      <details data-testid="sync-advanced">
+        <summary className="cursor-pointer py-2 text-fg-muted">{t("sync.off.advanced")}</summary>
+        <div className="flex flex-col gap-4">
+          <SettingsSection
+            title={t("sync.off.createTitle")}
+            description={t("sync.off.createBody")}
+            data-testid="sync-create-section">
+            {open === "create" ? (
+              <CreateForm onCancel={() => setOpen(null)} />
+            ) : (
+              <Button
+                variant="primary"
+                icon="cloud"
+                className="self-start"
+                onClick={() => setOpen("create")}
+                data-testid="sync-create-open">
+                {t("sync.off.createSubmit")}
+              </Button>
+            )}
+          </SettingsSection>
+          <SettingsSection
+            title={t("sync.off.joinTitle")}
+            description={t("sync.off.joinBody")}
+            data-testid="sync-join-section">
+            {open === "join" ? (
+              <JoinForm onCancel={() => setOpen(null)} />
+            ) : (
+              <Button
+                icon="link"
+                className="self-start"
+                onClick={() => setOpen("join")}
+                data-testid="sync-join-open">
+                {t("sync.join.submit")}
+              </Button>
+            )}
+          </SettingsSection>
+        </div>
+      </details>
+      {importing && (
+        <Dialog
+          open
+          title={t("sync.off.importTitle")}
+          onClose={() => setImporting(false)}
+          // The form carries its own Import and Cancel buttons, so the footer keeps only the hint.
+          actions={null}>
+          <JoinForm importFile onCancel={() => setImporting(false)} />
+        </Dialog>
+      )}
     </>
   );
 }
@@ -229,7 +269,11 @@ function SyncOn({ space }: { space: SyncSpaceView }) {
         <DeviceNameRow space={space} />
       </SettingsRows>
       {space.storage.kind === "retired" && (
-        <Banner tone="warn" marker="icon" title={t("sync.retired.title")} data-testid="sync-retired">
+        <Banner
+          tone="warn"
+          marker="icon"
+          title={t("sync.retired.title")}
+          data-testid="sync-retired">
           {t("sync.retired.body")}
         </Banner>
       )}
@@ -405,26 +449,50 @@ function ManualSync({ space }: { space: SyncSpaceView }) {
     try {
       const done =
         kind === "export"
-          ? await backend.exportSyncFile().then((name) => name !== null && t("sync.manual.exported", { file: name }))
+          ? await backend
+              .exportSyncFile()
+              .then((name) => name !== null && t("sync.manual.exported", { file: name }))
           : (await backend.importSyncFile()) && t("sync.manual.imported");
       if (done !== false && done !== undefined) setNotice({ error: false, text: done });
     } catch (failure: unknown) {
-      setNotice({ error: true, text: errorText(t, isLockraError(failure) ? failure.code : "internal") });
+      setNotice({
+        error: true,
+        text: errorText(t, isLockraError(failure) ? failure.code : "internal"),
+      });
     } finally {
       setBusy(null);
     }
   };
   const last = [
-    space.last_export_ms === null ? undefined : t("sync.manual.lastExport", { when: relativeTime(t, space.last_export_ms, now) }),
-    space.last_import_ms === null ? undefined : t("sync.manual.lastImport", { when: relativeTime(t, space.last_import_ms, now) }),
+    space.last_export_ms === null
+      ? undefined
+      : t("sync.manual.lastExport", { when: relativeTime(t, space.last_export_ms, now) }),
+    space.last_import_ms === null
+      ? undefined
+      : t("sync.manual.lastImport", { when: relativeTime(t, space.last_import_ms, now) }),
   ].filter((line) => line !== undefined);
   return (
-    <SettingsSection title={t("sync.manual.title")} description={t("sync.manual.body")} data-testid="sync-manual">
+    <SettingsSection
+      title={t("sync.manual.title")}
+      description={t("sync.manual.body")}
+      data-testid="sync-manual">
       <div className="flex flex-wrap items-center gap-2">
-        <Button icon="archive" variant="outline" loading={busy === "export"} disabled={busy !== null} onClick={() => void run("export")} data-testid="sync-export-file">
+        <Button
+          icon="archive"
+          variant="outline"
+          loading={busy === "export"}
+          disabled={busy !== null}
+          onClick={() => void run("export")}
+          data-testid="sync-export-file">
           {t("sync.manual.export")}
         </Button>
-        <Button icon="fileText" variant="outline" loading={busy === "import"} disabled={busy !== null} onClick={() => void run("import")} data-testid="sync-import-file">
+        <Button
+          icon="fileText"
+          variant="outline"
+          loading={busy === "import"}
+          disabled={busy !== null}
+          onClick={() => void run("import")}
+          data-testid="sync-import-file">
           {t("sync.manual.import")}
         </Button>
       </div>
@@ -432,7 +500,9 @@ function ManualSync({ space }: { space: SyncSpaceView }) {
         {last.length === 0 ? t("sync.manual.never") : last.join(" · ")}
       </p>
       {notice !== undefined && (
-        <p role={notice.error ? "alert" : "status"} className={`mt-1 text-[12px] ${notice.error ? "text-danger" : "text-success"}`}>
+        <p
+          role={notice.error ? "alert" : "status"}
+          className={`mt-1 text-[12px] ${notice.error ? "text-danger" : "text-success"}`}>
           {notice.text}
         </p>
       )}
@@ -451,9 +521,7 @@ function StorageRow({ space }: { space: SyncSpaceView }) {
   const [moving, setMoving] = useState<StorageConfig | null>(null);
   const submit = useSubmit();
   const ready =
-    storageComplete(form) &&
-    (form.kind !== "file" || form.file !== "") &&
-    password !== "";
+    storageComplete(form) && (form.kind !== "file" || form.file !== "") && password !== "";
   const save = async (storage: StorageConfig, move: boolean) => {
     let ask = false;
     const done = await submit.run(async () => {

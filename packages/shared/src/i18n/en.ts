@@ -238,8 +238,7 @@ export const en: Messages = {
         "The sync space moved to other storage? On a device that moved, open Settings › Sync › Invite another device and scan the QR code it shows: this phone takes the same storage settings, nothing to type.",
       scanHint:
         "Show the QR code on the other device (Settings › Sync › Invite another device), enter this phone's master password, then scan it.",
-      needsStorage:
-        "This invitation has no storage settings. Choose the sync file and try again.",
+      needsStorage: "This invitation has no storage settings. Choose the sync file and try again.",
       newVault:
         "There is no vault on this phone yet: joining creates one under this master password.",
       welcomeBody:
@@ -1267,6 +1266,12 @@ export const en: Messages = {
       joinTitle: "Join an existing sync",
       joinBody:
         "Choose the sync file another device exported, then paste its pairing link or invitation; or type the recovery key and any device's master password.",
+      advanced: "Advanced",
+      fileBody:
+        "Import the sync file another device exported: the recovery key and this device's master password join its space. Once syncing runs, the same two buttons carry changes between the computers.",
+      exportFirst: "A sync file can be exported once syncing is set up.",
+      importTitle: "Import a sync file",
+      importSubmit: "Import",
     },
     storage: {
       kind: "Storage",

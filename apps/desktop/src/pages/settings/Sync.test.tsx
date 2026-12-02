@@ -10,22 +10,79 @@ import {
 } from "@lockra/shared/mock";
 import type { CommandName, CommandOf, ResultOf } from "@lockra/shared";
 import { act, screen, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { ready, renderApp } from "../../test/render";
 
-async function openSync(user: ReturnType<typeof renderApp>["user"]) {
+async function openSync(user: UserEvent) {
   await user.keyboard("{Control>},{/Control}");
   const dialog = await screen.findByRole("dialog", { name: "设置" });
   await user.click(within(dialog).getByRole("tab", { name: "同步" }));
   return within(dialog);
 }
 
+/** The page keeps starting a space and joining one behind «高级»: open it before clicking into
+ *  either. */
+async function openAdvanced(user: UserEvent) {
+  const pane = within(await screen.findByRole("dialog", { name: "设置" }));
+  const details = pane.getByTestId("sync-advanced");
+  expect(details).not.toHaveAttribute("open");
+  await user.click(within(details).getByText("高级"));
+  expect(details).toHaveAttribute("open");
+  return pane;
+}
+
 describe("Settings › Sync", () => {
+  it("offers the two sync-file buttons before this device syncs, and nothing else", async () => {
+    const { user } = renderApp();
+    await ready();
+    const pane = await openSync(user);
+    expect(pane.getByTestId("sync-import-file")).toHaveTextContent("导入同步文件…");
+    expect(pane.getByTestId("sync-export-file")).toHaveTextContent("导出同步文件…");
+    expect(pane.getByTestId("sync-export-file")).toBeDisabled();
+    expect(pane.getByText("开始同步后才能导出同步文件。")).toBeInTheDocument();
+    expect(pane.getByTestId("sync-advanced")).not.toHaveAttribute("open");
+    const advanced = within(pane.getByTestId("sync-advanced"));
+    expect(advanced.getByTestId("sync-create-open")).toBeInTheDocument();
+    expect(advanced.getByTestId("sync-join-open")).toBeInTheDocument();
+    await openAdvanced(user);
+    expect(pane.getByTestId("sync-create-open")).toHaveTextContent("开始同步");
+    expect(pane.getByTestId("sync-join-open")).toHaveTextContent("加入");
+  });
+
+  it("imports another device's sync file from the page's first button", async () => {
+    const { user, backend } = renderApp();
+    await ready();
+    const pane = await openSync(user);
+    await user.click(pane.getByTestId("sync-import-file"));
+    // Only a file and its recovery key: no invitation, no other kind of storage.
+    let dialog = within(await screen.findByRole("dialog", { name: "导入同步文件" }));
+    expect(dialog.queryByRole("radio", { name: "配对链接或邀请码" })).not.toBeInTheDocument();
+    expect(dialog.queryByRole("radio", { name: "Lockra 中继" })).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog", { name: "导入同步文件" })).not.toBeInTheDocument();
+    await user.click(pane.getByTestId("sync-import-file"));
+    dialog = within(await screen.findByRole("dialog", { name: "导入同步文件" }));
+    await user.click(dialog.getByRole("button", { name: "选择同步文件…" }));
+    expect(dialog.getByTestId("storage-file-name")).toHaveTextContent("lockra-sync.lockrasync");
+    await user.type(dialog.getByLabelText("恢复密钥"), MOCK_SYNC_KEY);
+    await user.type(dialog.getByLabelText("这台设备的主密码"), MOCK_PASSWORD);
+    await user.click(dialog.getByRole("button", { name: "导入" }));
+    await pane.findByTestId("sync-manual");
+    expect(backend.calls.filter((c) => c.command === "sync_join").at(-1)).toEqual({
+      command: "sync_join",
+      source: { type: "manual", storage: { kind: "file" }, sync_key: MOCK_SYNC_KEY },
+      password: MOCK_PASSWORD,
+      device_name: "Linux 电脑",
+    });
+    expect(screen.queryByRole("dialog", { name: "导入同步文件" })).not.toBeInTheDocument();
+  });
 
   it("joins from an invitation with this vault's own master password alone", async () => {
     // This vault's master password is not the one the space's devices use: no matter.
     const { user, backend } = renderApp({ mock: { password: "this vault's password" } });
     await ready();
     const pane = await openSync(user);
+    await openAdvanced(user);
     await user.click(pane.getByTestId("sync-join-open"));
     const form = within(pane.getByTestId("sync-join"));
     await user.type(form.getByLabelText("配对链接或邀请码"), "lockra-invite:1:abc");
@@ -47,6 +104,7 @@ describe("Settings › Sync", () => {
     const { user } = renderApp();
     await ready();
     const pane = await openSync(user);
+    await openAdvanced(user);
     await user.click(pane.getByTestId("sync-join-open"));
     const form = within(pane.getByTestId("sync-join"));
     await user.type(form.getByLabelText("配对链接或邀请码"), MOCK_OLD_INVITE);
@@ -62,6 +120,7 @@ describe("Settings › Sync", () => {
     const { user, backend } = renderApp({ mock: { password: "this vault's password" } });
     await ready();
     const pane = await openSync(user);
+    await openAdvanced(user);
     await user.click(pane.getByTestId("sync-join-open"));
     const form = within(pane.getByTestId("sync-join"));
     await user.click(form.getByRole("radio", { name: "恢复密钥" }));
@@ -106,7 +165,6 @@ describe("Settings › Sync", () => {
       expect.stringContaining("Pixel 8"),
     ]);
   });
-
 
   it("runs, renames, moves the storage, removes a device, invites and turns off", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -193,12 +251,14 @@ describe("Settings › Sync", () => {
           { name: "关闭同步" },
         ),
       );
-      expect(await pane.findByTestId("sync-create-open")).toBeInTheDocument();
+      expect(await pane.findByTestId("sync-import-file")).toBeInTheDocument();
+      expect(pane.getByTestId("sync-export-file")).toBeDisabled();
+      await openAdvanced(user);
+      expect(pane.getByTestId("sync-create-open")).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
   });
-
 
   it("a rolled back device is named, and the space is not shown while locked", async () => {
     const space = mockSyncSpace();
@@ -332,8 +392,6 @@ describe("Settings › Sync", () => {
     expect(pane.getByTestId("sync-recovery-row")).toBeInTheDocument();
   });
 
-  ;
-
   it("shows a storage that refused access beside its fields, never under the master password", async () => {
     const backend = new MockBackend({
       entries: sampleEntries(),
@@ -366,6 +424,7 @@ describe("Settings › Sync", () => {
     const { user, backend } = renderApp();
     await ready();
     const pane = await openSync(user);
+    await openAdvanced(user);
     await user.click(pane.getByTestId("sync-join-open"));
     const form = within(pane.getByTestId("sync-join"));
     expect(form.queryByLabelText("口令")).not.toBeInTheDocument();

@@ -18,7 +18,7 @@ cloud drive keeps in sync, and everything they put there is encrypted before it 
 - An address that starts with `https://`. Lockra refuses plain `http://`, except for an address
   on the same computer.
 - Or a **manual sync file**: the space lives in one encrypted file here, which you carry to the
-  other devices with **Export sync file** and **Import sync file** (below,
+  other devices with **Export sync file…** and **Import sync file…** (below,
   [Through a manual sync file](#through-a-manual-sync-file)).
 - Or, on a computer, a folder that a cloud drive's app keeps in sync, with no credentials at all
   (below, [Through a cloud drive folder](#through-a-cloud-drive-folder)).
@@ -50,10 +50,10 @@ Every kind of storage gets the same encrypted files, and none can open them
 that one sees, and how long it stays. Lockra recommends storage of your own or a relay of your own,
 so that your sync depends on no server you did not choose:
 
-| Where                                                                    | Who runs it           | Sees besides the encrypted files                                 | How long it stays             |
-| ------------------------------------------------------------------------ | --------------------- | ---------------------------------------------------------------- | ----------------------------- |
+| Where                                                                       | Who runs it           | Sees besides the encrypted files                                 | How long it stays             |
+| --------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------- | ----------------------------- |
 | Storage of your own: a manual sync file, an S3 bucket, a cloud drive folder | your provider, or you | what the provider sees of any file: sizes, times, your addresses | as long as your account there |
-| A relay you run ([Running your own relay](/backup/relay))                | you                   | nothing that anyone else sees                                    | as long as you run it         |
+| A relay you run ([Running your own relay](/backup/relay))                   | you                   | nothing that anyone else sees                                    | as long as you run it         |
 
 Wherever the space is, your devices keep every account: storage that goes away stops sync, not your
 vaults. <StatusTag status="available" /> From version 0.11.1, the storage form starts on the
@@ -61,12 +61,14 @@ vaults. <StatusTag status="available" /> From version 0.11.1, the storage form s
 
 ## Starting to sync
 
-1. On the first device, open **Settings › Sync** and choose **Start syncing**.
+1. On the first device, open **Settings › Sync**, open **Advanced**, and choose **Start syncing**.
 2. Choose **S3-compatible** or the **manual sync file** and fill in the storage. For S3:
    **Endpoint**, **Region** (`auto` where the service has none), **Bucket**, **Access key ID** and
    **Secret access key**; turn on **Path-style access** for a self-hosted service such as MinIO.
-   **Folder (optional)** is where Lockra keeps its files in the bucket (`lockra` by default). For
-   the manual file, choose **Choose a sync file…** and pick a new file.
+   **Folder (optional)** is where Lockra keeps its files in the bucket (`lockra` by default). The
+   manual file asks for nothing else: the space stays in this app's own folder, and **Export sync
+   file…** writes a copy out once syncing runs (below,
+   [Through a manual sync file](#through-a-manual-sync-file)).
 3. Check **This device's name**, enter the master password, and choose **Start syncing**.
 4. **Settings › Sync** reminds you to keep the **recovery key**: `LKS1-` and 14 groups of four
    characters. Choose **Show the recovery key…**, enter the master password, and write it down or
@@ -90,14 +92,14 @@ On the new device, scan the QR code, or paste the pairing link (a space on a rel
   choose its master password in **Choose a master password for this device** and type it again,
   and choose **Join**. Lockra creates the vault under that master password and the accounts arrive.
   It may be the same as the other devices' master password or another one.
-- **A vault already**: open **Settings › Sync › Join an existing sync** and enter **This device's
-  master password**. The vault's accounts join the space, and the vault keeps its own master
-  password.
+- **A vault already**: open **Settings › Sync › Advanced › Join an existing sync** and enter **This
+  device's master password**. The vault's accounts join the space, and the vault keeps its own
+  master password.
 
-Without another device, recover the space: choose **Recovery key** instead of **Pairing link**,
-fill in the storage settings and the recovery key, and enter the master password of any device in
-the space. If this device's vault uses another master password, Lockra asks for one of theirs in
-**The sync space's master password** too.
+Without another device, recover the space under **Advanced › Join an existing sync**: choose
+**Recovery key** instead of **Pairing link**, fill in the storage settings and the recovery key,
+and enter the master password of any device in the space. If this device's vault uses another
+master password, Lockra asks for one of theirs in **The sync space's master password** too.
 
 Every device in the space keeps its own copy of the space's key, encrypted with its own master
 password and the recovery key: the master password of any device in the space, with the recovery
@@ -155,8 +157,8 @@ as text. On the phone, open **Settings › Sync › Invite another device**: for
 choose **Copy the pairing link**; on other storage, choose **Can't scan?** and then **Copy the
 invitation**. The text goes to the clipboard, kept out of clipboard history, and is cleared after
 the time set in **Settings › Security › Clear clipboard**. Send it to the computer by chat or mail
-and paste it there in **Join an existing sync** (or **Join sync…** on the welcome screen); an
-invitation also needs the code the phone shows beside it.
+and paste it there in **Settings › Sync › Advanced › Join an existing sync** (or **Join sync…** on
+the welcome screen); an invitation also needs the code the phone shows beside it.
 
 The devices of a space are equal: whichever started it, every change syncs both ways. When the
 accounts are on the phone and the computer is new, the computer can as well start syncing and show
@@ -196,8 +198,9 @@ pairing link, and no code:
    password, or verify with Touch ID, Windows Hello or the fingerprint.
 2. Scan the QR code on the new device, or choose **Copy the pairing link** and send it to the new
    device by chat or mail.
-3. On the new device, paste the pairing link in **Join an existing sync** (or **Join sync…** on the
-   welcome screen), enter the new device's own master password, and choose **Join**.
+3. On the new device, paste the pairing link in **Join an existing sync** (on a computer under
+   **Settings › Sync › Advanced**; or **Join sync…** on the welcome screen), enter the new device's
+   own master password, and choose **Join**.
 
 The pairing link is the same invitation as the QR code: the relay's address and the space's keys,
 with no storage credentials. It does not expire: whoever has it joins the space and reads all your
@@ -219,20 +222,29 @@ With no server and no cloud account at all, the space can live in one file on th
 writes only this device's encrypted snapshot into it; you carry the file to the other device and
 import it there, and export it again when that device has changes of its own.
 
-1. On the first device, open **Settings › Sync** and choose **Start syncing**. Under **Storage**,
-   choose **File (manual)**, then **Choose a sync file…** and pick where the file goes (or a new
-   name).
+On a device that does not sync yet, **Settings › Sync** shows two buttons: **Import sync file…**
+and **Export sync file…**. The export is unavailable until syncing is set up, and **Start syncing**
+and **Join an existing sync** sit under **Advanced**, collapsed below.
+
+1. On the first device, open **Settings › Sync › Advanced** and choose **Start syncing**. Under
+   **Storage**, choose **File (manual)**: no dialog asks for a file. The space stays in this app's
+   own folder.
 2. Check **This device's name**, enter the master password, and choose **Start syncing**.
-3. On the other device, **Settings › Sync › Change storage settings** (or **Join an existing
-   sync**), choose **File (manual)** and the same file.
+3. Choose **Export sync file…** on **Settings › Sync** and save the copy it writes to a USB stick or
+   anywhere the other device can reach. The file is encrypted.
+4. On the other device, choose **Import sync file…** at the top of **Settings › Sync**, pick that
+   file, and enter the recovery key and this device's master password. A vault that already exists
+   can also recover the space under **Advanced › Join an existing sync**, with the same file, the
+   recovery key, and the master password of any device in the space.
 
-To carry changes between the devices, choose **Export sync file** on one device and **Import sync
-file** on the other, and back again after the other device's changes. The file holds encrypted
-snapshots for every device that imported it; it opens nothing without a master password, and the
-recovery key stays in the vault.
+After both devices have joined the same space, use **Export sync file…** on one device and
+**Import sync file…** on the other. To send changes back, export from the second device and import
+on the first. You can transfer the encrypted file over USB.
 
-A manual file suits two devices used at different times. Devices never overwrite each other's
-accounts, but they only meet when you carry the file.
+The suggested export filename includes a timestamp so you can keep several copies. Lockra uses the
+version numbers inside the file to skip older snapshots and merge changes from other devices. You
+can rename the file before importing it. **Settings › Sync** shows when this device last exported
+or imported the file.
 
 ## Through a cloud drive folder
 
@@ -244,8 +256,8 @@ Synology Drive or Syncthing. Lockra only writes encrypted files into it, and the
 carries them to your other devices.
 
 1. In the drive's synced folder, make a folder, for example `Lockra`.
-2. On the computer, open **Settings › Sync**, choose **Start syncing**, choose **Cloud drive
-   folder** as the storage, then **Choose folder…** and pick that folder.
+2. On the computer, open **Settings › Sync**, open **Advanced**, choose **Start syncing**, choose
+   **Cloud drive folder** as the storage, then **Choose folder…** and pick that folder.
 3. Check **This device's name**, enter the master password, and choose **Start syncing**.
 
 The invitation of such a space holds no storage settings, nor the folder on this computer. Once a
@@ -278,9 +290,9 @@ bucket of their own ([Running your own relay](/backup/relay)). To the devices it
 kind of storage: they write the same encrypted files there as anywhere else, and the relay can open
 none of them.
 
-1. On the first device, open **Settings › Sync** and choose **Start syncing**. Under **Storage**,
-   choose **Lockra relay** and enter the **Relay address** of the server you run, which starts with
-   `https://`.
+1. On the first device, open **Settings › Sync**, open **Advanced**, and choose **Start syncing**.
+   Under **Storage**, choose **Lockra relay** and enter the **Relay address** of the server you run,
+   which starts with `https://`.
 2. Check **This device's name**, enter the master password, and choose **Start syncing**.
 3. Save the recovery key **Settings › Sync** reminds you of, as for any storage.
 

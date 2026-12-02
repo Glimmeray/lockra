@@ -19,6 +19,7 @@ function Form({
   failure,
   pickFolder,
   pickFile,
+  fileOnly,
   start = emptyStorageForm,
 }: {
   size?: "md" | "lg";
@@ -26,6 +27,7 @@ function Form({
   failure?: ErrorCode;
   pickFolder?: () => Promise<string | null>;
   pickFile?: () => Promise<string | null>;
+  fileOnly?: boolean;
   start?: () => StorageForm;
 }) {
   const [form, setForm] = useState(start);
@@ -36,6 +38,7 @@ function Form({
       failure={failure}
       pickFolder={pickFolder}
       pickFile={pickFile}
+      fileOnly={fileOnly}
       onChange={(patch) =>
         setForm((current) => {
           const next = { ...current, ...patch };
@@ -91,7 +94,11 @@ describe("StorageFields", () => {
       "Lockra 中继",
     ]);
     expect(screen.getByRole("radio", { name: "文件（手动）" })).toBeChecked();
-    expect(screen.getByText("文件里只有加密后的同步快照。导出后请通过可靠的方式传到另一台设备，再在那里导入。")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "文件里只有加密后的同步快照。导出后请通过可靠的方式传到另一台设备，再在那里导入。",
+      ),
+    ).toBeInTheDocument();
     // A relay: one's own, its address typed.
     await user.click(screen.getByRole("radio", { name: "Lockra 中继" }));
     expect(screen.queryByTestId("storage-provider")).not.toBeInTheDocument();
@@ -214,6 +221,15 @@ describe("StorageFields", () => {
     await user.click(screen.getByRole("button", { name: "更换同步文件…" }));
     expect(form.file).toBe("desk.lockrasync");
     expect(screen.getByTestId("storage-file-name")).toHaveTextContent("desk.lockrasync");
+  });
+
+  it("asks for the manual sync file alone where that is the only kind", () => {
+    render(<Form onForm={() => undefined} pickFile={async () => null} fileOnly />);
+    // Importing a sync file: the kind's switch and its hint are left out, the picker stays.
+    expect(screen.queryByRole("radio", { name: "文件（手动）" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Lockra 中继" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "S3 兼容" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "选择同步文件…" })).toBeInTheDocument();
   });
 
   it("says what a refusal most likely means for the chosen service", async () => {

@@ -21,7 +21,7 @@ Save the record. Search by platform, account or user name, select a record, then
 
 ## Sync with a manual file
 
-Open **Settings › Sync**, choose **Start syncing** and pick **File (manual)**; choose where the file goes. On the other device, **Join an existing sync** (or **Change storage settings**) and choose the same file. Carry it between the devices with **Export sync file** and **Import sync file**; creating two independent spaces does not connect them.
+Open **Settings › Sync**, open **Advanced**, choose **Start syncing** and pick **File (manual)**: no dialog asks for a file, and the space stays in the app's own folder. Choose **Export sync file…** to save a copy, then on the other device choose **Import sync file…** at the top of **Settings › Sync** and pick that copy; a device that already has a vault can also join under **Advanced › Join an existing sync**. Creating two independent spaces does not connect them.
 
 Export after making a change, then import on the other device to receive it. A failed import does not replace the locally saved record: fix the file and retry. Local encryption remains enabled.
 

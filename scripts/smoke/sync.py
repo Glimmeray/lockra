@@ -227,6 +227,13 @@ class Phase:
         self.web.click(self.web.wait(xpath="//*[@role='tab'][normalize-space()='同步']"))
         self.web.wait(css="[data-testid=settings-content][data-section=sync]")
 
+    def advanced(self):
+        """Starting a space and joining one sit behind 高级 on a device that does not sync yet."""
+        details = self.web.wait(css="[data-testid=sync-advanced]")
+        if self.web.run("return arguments[0].open", {ELEMENT: details}) is not True:
+            self.web.click(self.web.wait(css="[data-testid=sync-advanced] > summary"))
+        self.web.wait(xpath="//details[@data-testid='sync-advanced' and @open]")
+
     def reveal_recovery_key(self):
         """The recovery key from Settings › Sync's reminder, behind the master password; "I have
         kept it" ends the reminder."""
@@ -275,14 +282,19 @@ class Phase:
         draft = {"title": "GitHub", "username": "octocat", "password": {"type": "set", "value": LOGIN}, "urls": [{"url": "https://github.com"}], "totp_entry": github}
         web.invoke({"command": "item_add", "draft": draft})
         self.open_sync()
+        export = web.wait(css="[data-testid=sync-export-file]")
+        if web.run("return arguments[0].disabled", {ELEMENT: export}) is not True:
+            sys.exit("smoke-sync: the sync file can be exported before syncing is set up")
         self.shot("sync-off-light")
         # Joining a space from a vault: this device's master password, and another one apart.
+        self.advanced()
         web.click(web.wait(css="[data-testid=sync-join-open]"))
         join = "//*[@data-testid='sync-join']"
         self.fill("这台设备的主密码", PASSWORD, join)
         self.shot("sync-join-settings-light")
         web.click(self.button("取消", join))
         web.gone("[data-testid=sync-join]")
+        self.advanced()
         web.click(web.wait(css="[data-testid=sync-create-open]"))
         scope = "//*[@data-testid='sync-create']"
         self.storage_form(scope)
@@ -414,6 +426,7 @@ class Phase:
         web.invoke({"command": "entry_add_uri", "uri": GITHUB})
         web.invoke({"command": "entry_add_uri", "uri": MAIL})
         self.open_sync()
+        self.advanced()
         web.click(web.wait(css="[data-testid=sync-create-open]"))
         scope = "//*[@data-testid='sync-create']"
         # The form starts on storage of one's own; a relay is this smoke test's, on this computer.

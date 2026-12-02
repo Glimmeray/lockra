@@ -36,9 +36,13 @@ type Mode = "invite" | "key";
 export function JoinForm({
   newVault = false,
   onCancel,
+  importFile = false,
 }: {
   newVault?: boolean;
   onCancel?: () => void;
+  /** A sync file to import: a recovery with the file alone, so no invitation and no other kind
+   *  of storage (Settings › Sync's first button on a device that does not sync yet). */
+  importFile?: boolean;
 }) {
   const t = useT();
   const { backend } = useBackend();
@@ -57,25 +61,27 @@ export function JoinForm({
   const [spacePassword, setSpacePassword] = useState("");
   const [deviceName, setDeviceName] = useState(() => t(`sync.platformDevice.${platform}`));
   const submit = useSubmit();
-  const sealed = mode === "invite" && isSealedInvite(invite);
-  const withStorage = mode === "key" || askStorage;
+  // Importing is a recovery with the file: the invitation side of the form does not exist there.
+  const active: Mode = importFile ? "key" : mode;
+  const sealed = active === "invite" && isSealedInvite(invite);
+  const withStorage = active === "key" || askStorage;
   const sourceReady =
-    (mode === "invite"
+    (active === "invite"
       ? invite.trim() !== "" && (!sealed || code.trim() !== "")
       : syncKey.trim() !== "") &&
     (!withStorage ||
       (storageComplete(storage) && (storage.kind !== "file" || storage.file !== "")));
   // A new vault's own password, typed twice: an invitation asks no other.
-  const choosing = newVault && mode === "invite";
+  const choosing = newVault && active === "invite";
   const mismatch = choosing && repeat !== "" && repeat !== password;
   const ready = sourceReady && password !== "" && (!choosing || repeat === password);
   // A recovery whose space's devices use another password asks for it too.
-  const showSpace = !newVault && askSpace && mode === "key";
+  const showSpace = !newVault && askSpace && active === "key";
   const onSubmit = async (event: SubmitEvent) => {
     event.preventDefault();
     if (!ready) return;
     const source: JoinSource =
-      mode === "invite"
+      active === "invite"
         ? {
             type: "invite",
             text: invite.trim(),
@@ -127,17 +133,19 @@ export function JoinForm({
       onSubmit={(e) => void onSubmit(e)}
       className="flex flex-col gap-3"
       data-testid="sync-join">
-      <Segmented
-        label={t("sync.off.joinTitle")}
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: "invite", label: t("sync.join.fromInvite") },
-          { value: "key", label: t("sync.join.fromKey") },
-        ]}
-        className="self-start"
-      />
-      {mode === "invite" ? (
+      {!importFile && (
+        <Segmented
+          label={t("sync.off.joinTitle")}
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "invite", label: t("sync.join.fromInvite") },
+            { value: "key", label: t("sync.join.fromKey") },
+          ]}
+          className="self-start"
+        />
+      )}
+      {active === "invite" ? (
         <Textarea
           label={t("sync.join.invite")}
           value={invite}
@@ -156,6 +164,7 @@ export function JoinForm({
             pickFolder={() => backend.pickSyncFolder()}
             pickFile={() => backend.pickSyncFile()}
             manualOnly
+            fileOnly={importFile}
           />
           <Input
             label={t("sync.join.syncKey")}
@@ -168,10 +177,10 @@ export function JoinForm({
           />
         </>
       )}
-      {mode === "invite" && (
+      {active === "invite" && (
         <p className="-mt-1 text-[12px] text-fg-subtle">{t("sync.join.inviteHint")}</p>
       )}
-      {mode === "invite" && askStorage && (
+      {active === "invite" && askStorage && (
         <div className="flex flex-col gap-3" data-testid="sync-join-storage">
           <p className="text-[12px] text-fg-muted">{t("sync.join.needsStorage")}</p>
           <StorageFields
@@ -250,8 +259,13 @@ export function JoinForm({
       </div>
       {newVault && <p className="text-[12px] text-fg-subtle">{t("sync.join.newVault")}</p>}
       <div className="flex items-center gap-2">
-        <Button variant="primary" type="submit" icon="link" loading={submit.busy} disabled={!ready}>
-          {t("sync.join.submit")}
+        <Button
+          variant="primary"
+          type="submit"
+          icon={importFile ? "fileText" : "link"}
+          loading={submit.busy}
+          disabled={!ready}>
+          {t(importFile ? "sync.off.importSubmit" : "sync.join.submit")}
         </Button>
         {onCancel && (
           <Button variant="ghost" onClick={onCancel}>

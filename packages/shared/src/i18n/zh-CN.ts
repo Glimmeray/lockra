@@ -280,8 +280,7 @@ export const zhCN = {
     expandAll: "全部展开",
     badge: { code: "验证码", conflict: "冲突", readOnly: "只读" },
     emptyTitle: "还没有登录项",
-    emptyBody:
-      "添加第一条密码记录，保存平台、账号、用户名、密码、邮箱和其他信息。",
+    emptyBody: "添加第一条密码记录，保存平台、账号、用户名、密码、邮箱和其他信息。",
     emptyImport: "导入",
     emptyAdd: "添加登录项",
     noMatch: "没有匹配「{query}」的登录项",
@@ -554,7 +553,8 @@ export const zhCN = {
   },
   welcome: {
     title: "欢迎使用 Lockra",
-    subtitle: "本地加密的个人密码本。使用主密码解锁；可通过端到端加密的同步空间或手动同步文件同步。",
+    subtitle:
+      "本地加密的个人密码本。使用主密码解锁；可通过端到端加密的同步空间或手动同步文件同步。",
     create: {
       title: "新建保险库",
       body: "设置主密码。主密码无法找回，请务必记住它。",
@@ -1223,7 +1223,14 @@ export const zhCN = {
         "同步空间保存在这台设备的一个加密文件里。建好后请保存恢复密钥：所有设备都丢失时，要用它恢复同步空间。",
       createSubmit: "开始同步",
       joinTitle: "加入已有的同步",
-      joinBody: "选择另一台设备导出的同步文件，再粘贴配对链接或邀请码；也可以输入恢复密钥和任一设备的主密码。",
+      joinBody:
+        "选择另一台设备导出的同步文件，再粘贴配对链接或邀请码；也可以输入恢复密钥和任一设备的主密码。",
+      advanced: "高级",
+      fileBody:
+        "导入另一台设备导出的同步文件：输入恢复密钥和这台设备的主密码即可加入同步。同步开始后，用同一对按钮在两台电脑之间携带改动。",
+      exportFirst: "开始同步后才能导出同步文件。",
+      importTitle: "导入同步文件",
+      importSubmit: "导入",
     },
     storage: {
       kind: "存储类型",
@@ -1240,7 +1247,8 @@ export const zhCN = {
       folder: "网盘文件夹",
       retired: "已停用（原 WebDAV）",
       s3Hint: "AWS S3、Cloudflare R2、Backblaze B2、阿里云 OSS、MinIO 等。",
-      fileHint: "同步空间保存在这台设备的一个加密文件里，用「导出同步文件」和「导入同步文件」在设备之间传递。",
+      fileHint:
+        "同步空间保存在这台设备的一个加密文件里，用「导出同步文件」和「导入同步文件」在设备之间传递。",
       fileBody: "文件里只有加密后的同步快照。导出后请通过可靠的方式传到另一台设备，再在那里导入。",
       folderHint: "这台电脑上由网盘客户端同步的文件夹，不需要存储凭据。",
       folderLabel: "文件夹",
